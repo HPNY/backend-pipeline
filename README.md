@@ -60,6 +60,7 @@ backend-pipeline/
 ├── bin/
 │   ├── pipeline.mjs           # 流水线 CLI
 │   ├── watch.mjs              # 需求平台监测 / 入队 / 报告回写 CLI
+│   ├── verify-package.mjs     # 按 MANIFEST 校验分发包完整性（sha256）
 │   └── lib/
 │       ├── md.mjs             # markdown 解析工具（章节/表格/编号/围栏）
 │       └── validate.mjs       # 九道闸门的实现
@@ -76,6 +77,9 @@ backend-pipeline/
 ├── examples/requirements/     # 示例需求原文
 ├── examples/tracker/          # fake 平台的数据与配置
 ├── tests/                     # 流水线 + trackers 单元测试，零依赖
+├── package.json               # 版本 1.0.1、bin 入口、license: MIT
+├── LICENSE                    # MIT 许可证
+├── MANIFEST.json              # 分发包文件清单 + 逐文件 sha256
 ├── queue/<tracker>/<slug>/    # 平台需求入队后的任务目录
 └── runs/<slug>/               # 每次执行的产物（源码之外，可整体删除）
 ```
@@ -210,3 +214,23 @@ runs/order-center/
 ```
 
 `.templates/` 单独存放是刻意的：模板只是「长什么样」的参考，不是产物。早期版本把模板直接写成产物，结果 01–05 的闸门在 agent 什么都没做的情况下全部通过 —— 闸门就失去了意义。
+
+## 分发给其他 agent
+
+整包拷走即可，对方 agent 只需三条命令：
+
+```bash
+node bin/verify-package.mjs     # 校验包完整（sha256 比对）
+node --test tests/              # 57 个用例自检
+node bin/pipeline.mjs init <run> --req <需求文件>
+```
+
+`INSTALL.md` 是写给接手方的说明，含环境要求、上手三步、平台接入，以及一段可直接粘贴给其他 agent 的标准指令。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 HPNY
+
+可以商用、修改、分发、私有使用，只需保留版权声明与许可声明。代码按「原样」提供，不含任何担保。
+
+依赖说明：运行时零第三方依赖（只用 Node 20 内置模块）；`stacks/spring-boot.md` 描述的技术栈（Spring Boot、MyBatis-Plus、Lombok 等）由生成的工程自行引入，各自遵循其原始许可证。

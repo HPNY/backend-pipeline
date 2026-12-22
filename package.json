@@ -1,0 +1,38 @@
+{
+  "name": "backend-pipeline",
+  "version": "1.0.1",
+  "description": "把后端需求转成可编译可测试的后端工程：8 阶段 9 闸门的 agent 流水线，含 Jira/GitHub/GitLab/Linear/TAPD/禅道/飞书项目/Notion 需求平台接入。",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "backend-pipeline": "bin/pipeline.mjs",
+    "backend-watch": "bin/watch.mjs",
+    "backend-verify": "bin/verify-package.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "keywords": [
+    "agent",
+    "pipeline",
+    "backend",
+    "code-generation",
+    "tracker",
+    "jira",
+    "github",
+    "linear",
+    "tapd",
+    "zentao"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HPNY/backend-pipeline.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HPNY/backend-pipeline/issues"
+  },
+  "homepage": "https://github.com/HPNY/backend-pipeline"
+}
