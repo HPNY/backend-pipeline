@@ -2,6 +2,8 @@
 
 一条把「后端收到的需求」变成「能编译、能跑测试的后端工程」的 agent 流水线。
 
+> 仓库：<https://github.com/HPNY/backend-pipeline> · 发布包：[Releases](https://github.com/HPNY/backend-pipeline/releases)
+
 它不生成一次就完事，而是把交付过程切成 8 个阶段，**每个阶段一个产物 + 一道校验闸门**。闸门不过，流水线就停在那里，不允许带着半成品往下游走。
 
 ```
