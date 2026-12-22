@@ -1,0 +1,27 @@
+{
+  "_comment": "fake 适配器的数据源。body 就是需求正文，会原样进 00-需求原文.md。",
+  "issues": [
+    {
+      "id": "1001",
+      "key": "FAKE-1001",
+      "title": "订单导出接口",
+      "url": "https://example.invalid/fake/1001",
+      "status": "Open",
+      "assignee": "dev01",
+      "updatedAt": "2026-12-20T02:10:00.000Z",
+      "labels": ["backend"],
+      "body": "## 背景\n运营每周要人工从后台导订单，容易漏。\n\n## 目标\n提供按时间范围导出 CSV 的接口。\n\n## 验收\n- 支持 startDate/endDate 过滤\n- 单次最多 1 万行\n- 超时返回 408"
+    },
+    {
+      "id": "1002",
+      "key": "FAKE-1002",
+      "title": "优惠券叠加规则",
+      "url": "https://example.invalid/fake/1002",
+      "status": "In Progress",
+      "assignee": "dev01",
+      "updatedAt": "2026-12-21T06:30:00.000Z",
+      "labels": ["backend", "pricing"],
+      "body": "## 背景\n现在优惠券只能单张使用。\n\n## 目标\n支持平台券 + 店铺券叠加，需有互斥规则。\n\n## 验收\n- 平台券与店铺券可叠加\n- 同类型券互斥\n- 叠加后金额不得为负"
+    }
+  ]
+}

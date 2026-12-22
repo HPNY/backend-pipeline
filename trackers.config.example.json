@@ -1,0 +1,84 @@
+{
+  "_comment": "需求平台配置样例。复制成 trackers.config.json 后按平台填写；所有密钥写 env:NAME，不要写明文。",
+  "_comment2": "同一个平台可以配多个 tracker（多个仓库/多个工作空间），name 必须唯一。",
+  
+  "trackers": [
+    {
+      "name": "github-order",
+      "kind": "github",
+      "token": "env:GITHUB_TOKEN",
+      "repo": "acme/order-service",
+      "labels": ["backend"]
+    },
+    {
+      "name": "gitlab-order",
+      "kind": "gitlab",
+      "token": "env:GITLAB_TOKEN",
+      "project": "acme%2Forder-service"
+    },
+    {
+      "name": "jira-order",
+      "kind": "jira",
+      "cloud": true,
+      "baseUrl": "https://acme.atlassian.net",
+      "email": "dev@acme.com",
+      "apiToken": "env:JIRA_API_TOKEN",
+      "project": "ORD"
+    },
+    {
+      "name": "linear-eng",
+      "kind": "linear",
+      "apiKey": "env:LINEAR_API_KEY",
+      "team": "ENG"
+    },
+    {
+      "name": "tapd-order",
+      "kind": "tapd",
+      "workspaceId": "1234567",
+      "username": "dev01@acme.com",
+      "password": "env:TAPD_PASSWORD"
+    },
+    {
+      "name": "zentao-order",
+      "kind": "zentao",
+      "base": "https://zentao.acme.com",
+      "account": "dev01",
+      "password": "env:ZENTAO_PASSWORD",
+      "productId": "1"
+    },
+    {
+      "name": "feishu-order",
+      "kind": "feishu-project",
+      "pluginToken": "env:FEISHU_PLUGIN_TOKEN",
+      "userKey": "env:FEISHU_USER_KEY",
+      "projectId": "7000000000000000000"
+    },
+    {
+      "name": "notion-order",
+      "kind": "notion",
+      "token": "env:NOTION_TOKEN",
+      "databaseId": "8f2a1b3c4d5e6f708192a3b4c5d6e7f8"
+    },
+    {
+      "name": "fake-local",
+      "kind": "fake",
+      "file": "examples/tracker/fake-issues.json",
+      "commentsFile": "runs/.fake-comments.json"
+    }
+  ],
+  
+  "poll": {
+    "_comment": "轮询参数。intervalMs 为 serve 模式的轮询间隔，水位线按 tracker:issueId 记录 updatedAt。",
+    "intervalMs": 300000,
+    "limit": 50,
+    "onlyStatus": ["todo", "in_progress"]
+  },
+  
+  "automation": {
+    "_comment": "自动开发参数。stack 决定 06 阶段用哪份栈规范；dryRun 为 true 时只入队不产出 prompt。",
+    "stack": "spring-boot",
+    "dryRun": false,
+    "publishComment": true,
+    "transitionAfterDone": false
+  }
+}

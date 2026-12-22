@@ -1,0 +1,12 @@
+{
+  "trackers": [
+    {
+      "name": "fake-local",
+      "kind": "fake",
+      "file": "fake-issues.json",
+      "commentsFile": "../../runs/.fake-comments.json"
+    }
+  ],
+  "poll": { "intervalMs": 5000, "limit": 50, "onlyStatus": ["todo", "in_progress"] },
+  "automation": { "stack": "spring-boot", "dryRun": false, "publishComment": true, "transitionAfterDone": false }
+}

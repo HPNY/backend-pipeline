@@ -1,0 +1,245 @@
+{
+  "version": "1.0.0",
+  "name": "backend-requirement-to-code",
+  "description": "后端需求 → 可运行后端工程。八个阶段，每阶段一个产物 + 一道校验闸门，闸门不过不许进下一阶段。",
+  "conventions": {
+    "runDir": "runs/<slug>",
+    "slugRule": "小写字母/数字/连字符，取自需求主题，如 order-center",
+    "verbatimRequirement": "00-需求原文.md 必须逐字照录，禁止润色、禁止补写、禁止改写。",
+    "evidenceRule": "任何「已完成」的声明都必须带证据：文件路径:行号，或测试名，或命令+退出码。",
+    "noPlaceholderRule": "交付代码中禁止残留 TODO / FIXME / XXX / 待实现 标记。"
+  },
+  "stages": [
+    {
+      "id": "00",
+      "name": "需求原文录入",
+      "owner": "human",
+      "reads": [],
+      "outputs": [
+        "00-需求原文.md"
+      ],
+      "gate": "g00-requirement",
+      "must": [
+        "原文照录，不得润色",
+        "缺背景时如实标注「未提供」，不得编造",
+        "记录提出人、提出时间、期望交付时间（未知则写「未提供」）"
+      ]
+    },
+    {
+      "id": "01",
+      "name": "需求澄清与验收标准",
+      "owner": "agent",
+      "reads": [
+        "00"
+      ],
+      "outputs": [
+        "01-需求澄清.md"
+      ],
+      "template": "templates/01-需求澄清.md",
+      "prompt": "prompts/01-需求澄清.md",
+      "gate": "g01-clarify",
+      "must": [
+        "列出全部歧义点，每条给出「假设 + 影响 + 如何证伪」",
+        "给出 Given-When-Then 形式的验收标准，每条可被测试验证",
+        "明确写出「不做什么」，防止范围蔓延",
+        "区分 P0 / P1，P0 缺失则功能不成立"
+      ]
+    },
+    {
+      "id": "02",
+      "name": "领域建模",
+      "owner": "agent",
+      "reads": [
+        "01"
+      ],
+      "outputs": [
+        "02-领域模型.md"
+      ],
+      "template": "templates/02-领域模型.md",
+      "prompt": "prompts/02-领域模型.md",
+      "gate": "g02-domain",
+      "must": [
+        "实体清单：每个实体给出字段、类型、约束、是否聚合根",
+        "至少一个实体有状态机，状态数 ≥ 3，含非法迁移说明",
+        "领域不变量（业务规则）≥ 2 条，用「必须 / 禁止」表述",
+        "实体间关系与基数（1:1 / 1:N / N:M）明确"
+      ]
+    },
+    {
+      "id": "03",
+      "name": "接口契约",
+      "owner": "agent",
+      "reads": [
+        "01",
+        "02"
+      ],
+      "outputs": [
+        "03-接口契约.md"
+      ],
+      "template": "templates/03-接口契约.md",
+      "prompt": "prompts/03-接口契约.md",
+      "gate": "g03-api",
+      "must": [
+        "每个端点写明 METHOD + 路径 + 用途 + 请求体 + 响应体 + 错误码",
+        "统一响应包裹结构、统一错误码表、分页约定、幂等约定、鉴权约定",
+        "每个 P0 验收标准至少对应一个端点",
+        "写明版本策略（/v1 前缀或 Accept 头）"
+      ]
+    },
+    {
+      "id": "04",
+      "name": "数据模型与 DDL",
+      "owner": "agent",
+      "reads": [
+        "02",
+        "03"
+      ],
+      "outputs": [
+        "04-数据模型.md"
+      ],
+      "template": "templates/04-数据模型.md",
+      "prompt": "prompts/04-数据模型.md",
+      "gate": "g04-data",
+      "must": [
+        "每张表给出完整 DDL：字段、类型、可空、默认值、注释",
+        "每张表有主键；业务表有 created_at / updated_at",
+        "索引与唯一约束逐条列出并说明理由",
+        "与 03 接口契约逐字段对齐，列出差异与原因"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "实现计划与文件清单",
+      "owner": "agent",
+      "reads": [
+        "03",
+        "04"
+      ],
+      "outputs": [
+        "05-实现计划.md"
+      ],
+      "template": "templates/05-实现计划.md",
+      "prompt": "prompts/05-实现计划.md",
+      "gate": "g05-plan",
+      "must": [
+        "文件清单表：路径 | 职责 | 对应端点 | 依赖",
+        "每个端点都能在清单里找到承载文件",
+        "任务按依赖拓扑排序，标注可并行批次",
+        "列出风险与回滚方案"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "代码实现",
+      "owner": "agent",
+      "reads": [
+        "05",
+        "04",
+        "03"
+      ],
+      "outputs": [
+        "06-代码/"
+      ],
+      "template": "templates/06-代码实现.md",
+      "prompt": "prompts/06-代码实现.md",
+      "gate": "g06-code",
+      "must": [
+        "严格按 05 的文件清单落地，新增文件须在自检中说明",
+        "分层不得越界：Controller 不直接访问 Repository",
+        "统一响应 / 统一异常 / 统一分页，禁止各写各的",
+        "无 TODO 占位、无空方法体、无硬编码密钥"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "测试与验证",
+      "owner": "agent",
+      "reads": [
+        "06",
+        "01"
+      ],
+      "outputs": [
+        "07-测试/",
+        "07-验证记录.md"
+      ],
+      "template": "templates/07-测试与验证.md",
+      "prompt": "prompts/07-测试与验证.md",
+      "gate": "g07-test",
+      "must": [
+        "每条 P0 验收标准至少一个测试用例，用例名可反查验收编号",
+        "覆盖正常流、异常流、边界值",
+        "真实执行构建与测试，把命令、退出码、关键输出写进 07-验证记录.md",
+        "测试必须能重复运行，不得依赖外部网络或人工操作"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "自检与交付",
+      "owner": "agent",
+      "reads": [
+        "01",
+        "06",
+        "07"
+      ],
+      "outputs": [
+        "08-自检报告.md"
+      ],
+      "template": "templates/08-自检报告.md",
+      "prompt": "prompts/08-自检报告.md",
+      "gate": "g08-selfcheck",
+      "must": [
+        "验收标准逐条对照，给出证据（文件:行号 / 测试名 / 命令输出）",
+        "未通过项必须写明原因与后续动作，禁止静默跳过",
+        "给出已知限制与不在本次范围内的项",
+        "最终结论只有三种：通过 / 有条件通过 / 不通过"
+      ]
+    }
+  ],
+  "gates": {
+    "g00-requirement": {
+      "minChars": 10,
+      "forbidPlaceholders": true
+    },
+    "g01-clarify": {
+      "minAcceptance": 3,
+      "requireGwt": true,
+      "requireAssumptions": true,
+      "requireNonGoals": true
+    },
+    "g02-domain": {
+      "minEntities": 2,
+      "minStates": 3,
+      "minInvariants": 2
+    },
+    "g03-api": {
+      "minEndpoints": 3,
+      "requireErrorCodeTable": true,
+      "requireConventions": true
+    },
+    "g04-data": {
+      "minTables": 2,
+      "requirePrimaryKey": true,
+      "requireAuditColumns": true,
+      "requireIndex": true
+    },
+    "g05-plan": {
+      "requireFileManifest": true,
+      "requireAllEndpointsMapped": true,
+      "requireTopology": true
+    },
+    "g06-code": {
+      "requireManifestFiles": true,
+      "forbidTodo": true,
+      "minFileLines": 5
+    },
+    "g07-test": {
+      "minTestCases": 3,
+      "requireVerifyLog": true,
+      "requirePassingRun": true
+    },
+    "g08-selfcheck": {
+      "requireCoverageTable": true,
+      "requireVerdict": true
+    }
+  }
+}
