@@ -1,6 +1,6 @@
 # INSTALL —— 安装、自检与接手
 
-适用于 **backend-pipeline 1.1.0**。这份文档给两种读者：第一次拿到分发包的工程师，以及要把这条流水线接过去用的另一个 agent。完整原理与逐阶段说明见 [README.md](README.md)，agent 执行手册见 [skill/SKILL.md](skill/SKILL.md)，平台接入见 [trackers/README.md](trackers/README.md)。
+适用于 **backend-pipeline 1.1.0**。这份文档给两种读者：第一次拿到分发包的工程师，以及要把这条流水线接过去用的另一个 agent。完整原理与逐阶段说明见 [README.md](README.md)（English，主版）或 [README.zh-CN.md](README.zh-CN.md)（简体中文），agent 执行手册见 [skill/SKILL.md](skill/SKILL.md)，平台接入见 [trackers/README.md](trackers/README.md)。
 
 ## 1. 拿到的是什么
 

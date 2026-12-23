@@ -1,7 +1,7 @@
 {
   "name": "backend-pipeline",
   "version": "1.1.0",
-  "generatedAt": "2026-12-23T07:47:09.405Z",
+  "generatedAt": "2026-12-23T08:08:23.603Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -15,8 +15,8 @@
     },
     {
       "path": "INSTALL.md",
-      "bytes": 10875,
-      "sha256": "853be737f4274c33771d5b4c4b531c48c0113520685fa1a8cf175f4b5bc95f11"
+      "bytes": 10953,
+      "sha256": "7827f77be653cf2ca65018819e518d8051e950b3af2716faf7c55ffb54e6b86d"
     },
     {
       "path": "LICENSE",
@@ -25,8 +25,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 34286,
-      "sha256": "75b79a54ce8c20ea3c0487b9c5fca397c5eeae38f609d232d61dcca559af5c0a"
+      "bytes": 39150,
+      "sha256": "eac9bd82aff7c2aacd346a6a56ce595c4e952777cadd27e5b1b0b81b3391e18b"
+    },
+    {
+      "path": "README.zh-CN.md",
+      "bytes": 34327,
+      "sha256": "168cfd71a2f1985ec24f6d1872faffd7441028d10d7633b9de4b6ccf7ef608fd"
     },
     {
       "path": "bin/build-package.mjs",
