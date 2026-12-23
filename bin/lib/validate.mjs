@@ -5,8 +5,11 @@
 import {
   sections, findSection, tables, findTable, countRe, matches, withoutFences, plain, checkboxes, ids
 } from "./md.mjs";
+import { parseReport } from "./report.mjs";
 
 const PLACEHOLDER_RE = /(?:^|[^A-Za-z])(TODO|FIXME|XXX|TBD|HACK|待实现|待补充|待完善|占位|略)(?:$|[^A-Za-z])/;
+const TRIAGE_VERDICTS = ["auto", "needs-info", "blocked", "not-mine"];
+const TRIAGE_CATEGORIES = ["independent", "needs-backend", "uncertain"];
 
 function ok() { return { ok: true, errors: [], warnings: [] }; }
 function fail(errors, warnings = []) { return { ok: false, errors, warnings }; }
@@ -75,6 +78,92 @@ const GATES = {
     return errors.length ? fail(errors, warnings) : { ok: true, errors: [], warnings };
   },
 
+  // ---------- 00a 需求分诊 ----------
+  "g00a-triage"(ctx) {
+    const errors = [];
+    const warnings = [];
+    const md = ctx.text("00a-分诊") ?? "";
+    const e = nonEmpty(ctx, "00a-分诊", "需求分诊");
+    if (e) errors.push(e);
+    for (const label of ["分诊结论", "缺口清单", "取证记录", "下一步"]) {
+      if (!findSection(md, [label])) errors.push(`00a-分诊.md 缺少「${label}」章节`);
+    }
+    const raw = (ctx.text("triage.json") ?? "").trim();
+    if (!raw) {
+      errors.push("缺少 triage.json：分诊必须同时产出机器可读判定（verdict / category / gaps / reason / evidence）");
+      return fail(errors, warnings);
+    }
+    let triage;
+    try { triage = JSON.parse(raw); } catch (err) { errors.push("triage.json 不是合法 JSON：" + err.message); return fail(errors, warnings); }
+    if (!triage || typeof triage !== "object" || Array.isArray(triage)) { errors.push("triage.json 顶层必须是对象"); return fail(errors, warnings); }
+    const verdict = triage.verdict;
+    const category = triage.category;
+    if (!TRIAGE_VERDICTS.includes(verdict)) errors.push(`triage.json 的 verdict 非法：「${verdict}」；只能取 ${TRIAGE_VERDICTS.join(" / ")}`);
+    if (!TRIAGE_CATEGORIES.includes(category)) errors.push(`triage.json 的 category 非法：「${category}」；只能取 ${TRIAGE_CATEGORIES.join(" / ")}`);
+    if (typeof triage.reason !== "string" || triage.reason.trim().length < 4) errors.push("triage.json 缺少 reason：必须用一句话说明为什么是这个判定与类别");
+    const gaps = Array.isArray(triage.gaps) ? triage.gaps : [];
+    if (!Array.isArray(triage.gaps)) errors.push("triage.json 的 gaps 必须是数组（没有缺口写 []）");
+    const seen = new Set();
+    let blocking = 0;
+    gaps.forEach((gap, i) => {
+      const at = `gaps[${i}]`;
+      if (!gap || typeof gap !== "object") { errors.push(`${at} 必须是对象`); return; }
+      if (typeof gap.id !== "string" || !/^G-\d+$/.test(gap.id)) errors.push(`${at}.id 必须形如 G-01`);
+      else if (seen.has(gap.id)) errors.push(`gaps 中编号重复：${gap.id}`);
+      else seen.add(gap.id);
+      for (const k of ["item", "evidence", "whoCanAnswer", "impact"]) {
+        if (typeof gap[k] !== "string" || gap[k].trim().length < 2) errors.push(`${at}(${gap.id ?? "?"}) 缺少 ${k}`);
+      }
+      if (typeof gap.blocking !== "boolean") {
+        errors.push(`${at}(${gap.id ?? "?"}) 的 blocking 必须是布尔值 true / false，不能是字符串`);
+      } else if (gap.blocking) {
+        blocking++;
+        if (/^(无需确认|无|待定位)$/.test(String(gap.whoCanAnswer ?? "").trim())) {
+          errors.push(`${at}(${gap.id}) 是阻塞性缺口，必须写明找谁确认（不能写「${gap.whoCanAnswer}」）`);
+        }
+      }
+    });
+    if (verdict === "auto" && blocking > 0) errors.push(`仍有 ${blocking} 项阻塞性缺口却判 auto：存在 blocking:true 时只能判 needs-info 或 blocked`);
+    if ((verdict === "needs-info" || verdict === "blocked") && blocking === 0) {
+      errors.push(`判定为 ${verdict}，但 gaps 中没有任何 blocking:true 的阻塞性缺口：判定与缺口清单不一致`);
+    }
+    if (!Array.isArray(triage.evidence)) {
+      errors.push("triage.json 的 evidence 必须是数组（没有取证写 []）");
+    } else {
+      triage.evidence.forEach((rel, i) => {
+        if (typeof rel !== "string" || !rel.trim()) { errors.push(`evidence[${i}] 必须是非空相对路径`); return; }
+        if (/^([A-Za-z]:|[\\/])/.test(rel) || rel.split(/[\\/]/).includes("..")) { errors.push(`evidence[${i}] 必须是 runs/<slug>/ 内的相对路径：${rel}`); return; }
+        let st = null;
+        try { st = ctx.stat(rel); } catch { st = null; }
+        if (!st) errors.push(`evidence 中列出的证据文件不存在：${rel}（未取证请写 []，不要编造路径）`);
+      });
+    }
+    if (typeof verdict === "string" && TRIAGE_VERDICTS.includes(verdict) && !new RegExp(`(^|[^A-Za-z-])${verdict}([^A-Za-z-]|$)`).test(md)) {
+      errors.push(`00a-分诊.md 未写明判定 ${verdict}，与 triage.json 不一致`);
+    }
+    if (typeof category === "string" && TRIAGE_CATEGORIES.includes(category) && !md.includes(category)) {
+      errors.push(`00a-分诊.md 未写明类别 ${category}，与 triage.json 不一致`);
+    }
+    const gapSec = findSection(md, ["缺口清单"]);
+    if (gapSec) {
+      const tbl = tables(gapSec.body)[0];
+      if (tbl) {
+        const bi = tbl.headers.findIndex((h) => /是否阻塞|阻塞/.test(h));
+        if (bi >= 0) {
+          const mdBlocking = tbl.rows.filter((r) => /^(是|true|blocking|阻塞)$/i.test((r[bi] ?? "").replace(/[*`]/g, "").trim())).length;
+          const jsonBlocking = gaps.filter((g) => g && g.blocking === true).length;
+          if (mdBlocking !== jsonBlocking) errors.push(`00a-分诊.md 缺口表标为阻塞的有 ${mdBlocking} 项，而 triage.json 有 ${jsonBlocking} 项 blocking:true：两处必须一致`);
+        }
+      }
+      for (const id of seen) if (!md.includes(id)) errors.push(`triage.json 中的缺口 ${id} 未出现在 00a-分诊.md`);
+    }
+    if (verdict === "needs-info") {
+      const q = (ctx.text("pending-questions") ?? "").trim();
+      if (q.length < 10) errors.push("判定 needs-info 必须同时产出 runs/<slug>/pending-questions.md（待确认清单）");
+    }
+    return errors.length ? fail(errors, warnings) : { ok: true, errors: [], warnings };
+  },
+
   // ---------- 01 需求澄清 ----------
   "g01-clarify"(ctx) {
     const g = ctx.gate;
@@ -101,6 +190,20 @@ const GATES = {
     }
     if (g.requireAssumptions && !findSection(t, ["假设", "歧义", "待确认"])) {
       errors.push("缺少「假设 / 歧义点」章节：需求澄清必须显式列出假设及其影响");
+    }
+    if (g.requireAssumptionLevels) {
+      const sec = findSection(t, ["假设", "歧义", "待确认"]);
+      const tbl = sec ? tables(sec.body).find((x) => x.headers.some((h) => /假设|歧义|级别|证据来源/.test(h))) : null;
+      if (tbl) {
+        const li = tbl.headers.findIndex((h) => /级别|分级/.test(h));
+        const ei = tbl.headers.findIndex((h) => /证据来源|证据/.test(h));
+        if (li < 0) errors.push("假设表缺少「级别」列：每条假设必须标明 阻塞 / 非阻塞");
+        else {
+          const bad = tbl.rows.filter((r) => !/^(阻塞|非阻塞|blocking|non[- ]?blocking)$/i.test((r[li] ?? "").replace(/[*`]/g, "").trim()));
+          if (bad.length) errors.push(`${bad.length} 条假设的「级别」不是 阻塞 / 非阻塞：${bad.slice(0, 3).map((r) => r[0] ?? "?").join("、")}`);
+        }
+        if (ei < 0) warnings.push("建议假设表增加「证据来源」列：写明取自原文、探针输出还是未取证");
+      }
     }
     if (g.requireNonGoals && !findSection(t, ["不做", "范围边界", "非目标", "范围外"])) {
       errors.push("缺少「不做什么 / 范围边界」章节：必须显式声明范围外内容");
@@ -362,6 +465,25 @@ const GATES = {
         errors.push("验证记录中未找到成功证据（退出码 0 / BUILD SUCCESS / Tests run ... passed）");
       }
     }
+    if (g.requireExecRecord !== false) {
+      const rec = ctx.stat("07-验证记录.exec.json");
+      if (!rec || !rec.body.trim()) {
+        errors.push("缺少机器执行证据 07-验证记录.exec.json：07 必须运行 `node bin/pipeline.mjs verify <runSlug>` 真实执行构建与测试，不能只写文字记录");
+      } else {
+        let exec = null;
+        try { exec = JSON.parse(rec.body); } catch (err) { errors.push("07-验证记录.exec.json 不是合法 JSON：" + err.message); }
+        if (exec) {
+          const cmds = Array.isArray(exec.commands) ? exec.commands : [];
+          if (!cmds.length) errors.push("07-验证记录.exec.json 没有任何命令执行记录");
+          const failed = cmds.filter((c) => !c || c.exitCode !== 0 || c.timedOut === true);
+          if (exec.ok !== true || failed.length) {
+            const names = failed.map((c) => `${c?.name ?? c?.cmd ?? "?"}(退出码 ${c?.exitCode ?? "null"}${c?.timedOut ? "，超时" : ""})`).join("、");
+            errors.push(`机器验证记录显示验证未通过：${names || "ok 不为 true"}，不得进入下一阶段`);
+          }
+          if (!exec.verifiedAt || typeof exec.verifiedAt !== "string") warnings.push("机器验证记录缺少 verifiedAt 时间戳");
+        }
+      }
+    }
     const acIds = ids(ctx.text("01") ?? "");
     if (acIds.length) {
       const uncovered = acIds.filter((id) => !new RegExp(id.replace("-", "[-_]?"), "i").test(files.join("\n") + log));
@@ -396,7 +518,11 @@ const GATES = {
       }
     }
     if (g.requireVerdict) {
-      if (!/(通过|有条件通过|不通过)/.test(t)) {
+      if (g.requireStructuredReport !== false) {
+        const parsed = parseReport(t);
+        for (const err of parsed.errors) errors.push("交付报告不合格：" + err);
+        if (parsed.verdict === "不通过") warnings.push("结论为「不通过」：请确认是否应回到上游阶段修正，而不是交付");
+      } else if (!/(通过|有条件通过|不通过)/.test(t)) {
         errors.push("缺少最终结论：只能是「通过 / 有条件通过 / 不通过」之一");
       } else if (/不通过/.test(t) && !/有条件通过/.test(t)) {
         warnings.push("结论为「不通过」：请确认是否应回到上游阶段修正，而不是交付");

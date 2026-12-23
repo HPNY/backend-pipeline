@@ -68,17 +68,35 @@
   ],
   
   "poll": {
-    "_comment": "轮询参数。intervalMs 为 serve 模式的轮询间隔，水位线按 tracker:issueId 记录 updatedAt。",
+    "_comment": "轮询参数。intervalMs 为 serve 模式的轮询间隔；增量判重按内容指纹记录在 runs/.ledger/snapshots.json，只有显式 judge 才写 runs/.ledger/judged.json。",
     "intervalMs": 300000,
     "limit": 50,
     "onlyStatus": ["todo", "in_progress"]
   },
-  
+
   "automation": {
-    "_comment": "自动开发参数。stack 决定 06 阶段用哪份栈规范；dryRun 为 true 时只入队不产出 prompt。",
+    "_comment": "自动开发参数。stack 决定 06 阶段用哪份栈规范；mode 取 auto / greenfield / brownfield，auto 时命中下方 repos 即 brownfield，否则 greenfield；brownfield 回写前必须人工 approve（requireApproval 为 true 时）。",
     "stack": "spring-boot",
-    "dryRun": false,
+    "mode": "auto",
     "publishComment": true,
-    "transitionAfterDone": false
+    "transitionAfterDone": false,
+    "doneStatus": "",
+    "requireApproval": true,
+    "dueWithin": "3d",
+    "repos": [
+      {
+        "_comment": "示例映射：tracker 可写 tracker 名或 kind；workspaceId 可选（TAPD 等多工作空间平台用）；paths 为优先改动范围；stack 可覆盖全局 stack。不需要就整项删掉，留空数组 []。",
+        "tracker": "github-order",
+        "repo": "acme/order-service",
+        "branch": "main",
+        "paths": ["src/main/java", "src/test/java"],
+        "stack": "spring-boot"
+      }
+    ],
+    "notify": {
+      "_comment": "webhooks 可写数组或逗号分隔字符串，例如 [\"env:BP_NOTIFY_WEBHOOK\"] 或 [\"https://example.com/hook\"]；地址建议写 env:NAME，留空数组 [] 表示不推送。每轮结束（含零变化）向每个通道 POST 一次心跳 JSON；timeoutMs 默认 10000。",
+      "webhooks": [],
+      "timeoutMs": 10000
+    }
   }
 }

@@ -8,6 +8,7 @@
 //   node bin/pipeline.mjs status <slug>                # 阶段进度
 //   node bin/pipeline.mjs list                         # 列出所有 run
 //   node bin/pipeline.mjs stacks                       # 列出栈 profile
+//   node bin/pipeline.mjs verify <slug> [--cwd <dir>]  # 真实执行构建/测试并写 07-验证记录.exec.json
 //
 // 设计要点：流水线本身完全确定性、零依赖；智能全部放在 prompts/ 里。
 // 这样它可以被任意 Agent 运行时驱动（Claude Code / Codex / DSH subagent / 手写脚本）。
@@ -16,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGate, extractEndpoints } from "./lib/validate.mjs";
+import { verifyRun } from "./lib/verify.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -195,6 +197,17 @@ function cmdRun(slug, stageId) {
   const meta = JSON.parse(read(path.join(dir, ".meta.json")) || "{}");
   const stack = stackProfile(meta.stack);
 
+  // 分诊是硬闸门：只有 00a 通过且判定为 auto，才允许渲染 01–08 的执行提示词。
+  // 否则 needs-info / blocked / not-mine 的任务会被「继续往下跑」悄悄推进。
+  if (!["00", "00a"].includes(stage.id)) {
+    const triageStage = config.stages.find((s) => s.id === "00a");
+    const tr = triageStage ? runGate(triageStage.gate, makeCtx(dir, config, triageStage)) : { ok: false, errors: ["pipeline.json 缺少 00a 分诊阶段"] };
+    if (!tr.ok) die("00a 分诊闸门尚未通过，不能进入阶段 " + stage.id + "：\n  " + tr.errors.slice(0, 5).join("\n  ") + "\n先完成需求分诊，再运行 check " + slug + " 00a。");
+    let triage = null;
+    try { triage = JSON.parse(read(path.join(dir, "triage.json")) || "{}"); } catch { triage = null; }
+    if (triage?.verdict !== "auto") die("分诊判定为 " + (triage?.verdict ?? "未知") + "，不是 auto：流水线停在 00a，不能进入阶段 " + stage.id + "。needs-info / blocked 先补齐待确认清单并等待回复；not-mine 交回需求方。");
+  }
+
   const parts = [];
   parts.push("# 阶段 " + stage.id + " · " + stage.name);
   parts.push("");
@@ -339,6 +352,24 @@ function cmdStacks() {
 }
 
 // ------------------------------------------------------------ main
+// ------------------------------------------------------------ verify
+function cmdVerify(slug, opts) {
+  const config = loadConfig();
+  const dir = runDirOf(slug);
+  if (!fs.existsSync(dir)) die("run 不存在：" + dir);
+  let record;
+  try {
+    record = verifyRun({ dir, slug, config, cwd: opts.cwd, env: process.env, log: (m) => console.log(m) });
+  } catch (err) {
+    die(err?.message ?? String(err));
+  }
+  if (!record.ok) {
+    console.log(r("验证未通过") + "：请修复后重新执行 verify，不要手改机器记录。");
+    process.exit(1);
+  }
+  console.log(g("验证通过") + "：" + record.commands.length + " 条命令全部退出码 0。");
+}
+
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const opts = { _: [] };
@@ -378,6 +409,12 @@ function main() {
     }
     case "list": cmdList(); break;
     case "stacks": cmdStacks(); break;
+    case "verify": {
+      const [slug] = opts._;
+      if (!slug) die("用法：verify <slug> [--cwd <dir>]");
+      cmdVerify(slug, opts);
+      break;
+    }
     case "endpoints": {
       const [slug, stage] = opts._;
       const config = loadConfig();
@@ -397,8 +434,10 @@ function main() {
         "  " + c("list") + "                                                                    列出所有 run",
         "  " + c("stacks") + "                                                                列出栈 profile",
         "  " + c("endpoints") + " <slug> [stageId]                              列出接口契约里的端点",
+        "  " + c("verify") + "    <slug> [--cwd <dir>]                              真实执行构建/测试并写机器验证记录",
         "",
-        dim("阶段：00 需求原文 → 01 需求澄清 → 02 领域建模 → 03 接口契约 → 04 数据模型 → 05 实现计划 → 06 代码实现 → 07 测试验证 → 08 自检交付"),
+        dim("阶段：00 需求原文 → 00a 需求分诊 → 01 需求澄清 → 02 领域建模 → 03 接口契约 → 04 数据模型 → 05 实现计划 → 06 代码实现 → 07 测试验证 → 08 自检交付"),
+        dim("只有分诊判定为 auto 才进入 01；needs-info / blocked / not-mine 停在 00a。"),
         ""
       ].join("\n"));
   }

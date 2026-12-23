@@ -463,9 +463,20 @@ const junit = [
   ""
 ].join("\n");
 
+const execOk = JSON.stringify({
+  schema: 1,
+  run: "t",
+  stack: "spring-boot",
+  projectDir: "06-代码",
+  verifiedAt: "2026-01-01T00:00:00.000Z",
+  ok: true,
+  commands: [{ name: "test", cmd: "mvn -q test", exitCode: 0, ok: true, timedOut: false, durationMs: 10 }]
+});
+
 test("g07 通过：用例数量足够且验证记录显示退出码 0", () => {
   const files = {
     "07-测试/OrderTest.java": junit,
+    "07-验证记录.exec.json": execOk,
     "07-验证记录.md": "# 验证记录\n\n执行 mvn -q test，退出码：0，BUILD SUCCESS，Tests run: 3, Failures: 0。\n"
   };
   const r = gate("g07-test", "07", files);
@@ -494,7 +505,7 @@ test("g07 通过：如实记录历史失败轮次，以最后一轮为准", () =
     "| 2 | `mvn -q test` | BUILD SUCCESS，Tests run: 19, Failures: 0 |",
     ""
   ].join("\n");
-  const r = gate("g07-test", "07", { "07-测试/OrderTest.java": junit, "07-验证记录.md": log });
+  const r = gate("g07-test", "07", { "07-测试/OrderTest.java": junit, "07-验证记录.md": log, "07-验证记录.exec.json": execOk });
   assert.equal(r.ok, true, r.errors.join("；"));
 });
 
@@ -516,10 +527,34 @@ test("g07 拦截：最后一轮仍是失败", () => {
 test("g07 通过：退出码=0 的写法也被接受", () => {
   const files = {
     "07-测试/OrderTest.java": junit,
+    "07-验证记录.exec.json": execOk,
     "07-验证记录.md": "# 验证记录\n\n执行 `mvn -q test`，退出码=0。\n"
   };
   const r = gate("g07-test", "07", files);
   assert.equal(r.ok, true, r.errors.join("；"));
+});
+
+test("g07 拦截：只有文字记录、没有机器执行证据不得放行", () => {
+  const r = gate("g07-test", "07", {
+    "07-测试/OrderTest.java": junit,
+    "07-验证记录.md": "# 验证记录\n\n执行 mvn -q test，退出码：0，BUILD SUCCESS。\n"
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join("；"), /缺少机器执行证据/);
+});
+
+test("g07 拦截：文字记录写通过但机器记录失败", () => {
+  const bad = JSON.parse(execOk);
+  bad.ok = false;
+  bad.commands[0].exitCode = 1;
+  bad.commands[0].ok = false;
+  const r = gate("g07-test", "07", {
+    "07-测试/OrderTest.java": junit,
+    "07-验证记录.exec.json": JSON.stringify(bad),
+    "07-验证记录.md": "# 验证记录\n\n执行 mvn -q test，退出码：0，全部通过。\n"
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join("；"), /机器验证记录显示验证未通过/);
 });
 
 test("g07 拦截：测试用例不足 3 个", () => {
@@ -539,19 +574,35 @@ test("g07 拦截：测试用例不足 3 个", () => {
 const selfcheck = [
   "# 自检报告",
   "",
-  "## 验收对照",
+  "## 1. 完成范围",
+  "",
+  "- 订单创建、查询、取消三个接口。",
+  "",
+  "## 2. 未完成项",
+  "",
+  "- 无。",
+  "",
+  "## 3. 验收对照表",
   "",
   "| 验收 | 结论 | 证据 |",
   "| --- | --- | --- |",
   "| AC-01 | 通过 | OrderController.java:42 与 createOrder 测试 |",
   "",
-  "## 结论",
+  "## 4. 闸门结果",
+  "",
+  "| 阶段 | 闸门 | 结果 | 证据 |",
+  "| --- | --- | --- | --- |",
+  "| 00a | g00a-triage | 通过 | triage.json verdict=auto |",
+  "| 07 | g07-test | 通过 | 07-验证记录.exec.json 退出码 0 |",
+  "",
+  "## 5. 已知限制与范围外",
+  "",
+  "- 本期不含退款。",
+  "",
+  "## 6. 最终结论",
   "",
   "通过",
   "",
-  "## 已知限制",
-  "",
-  "- 本期不含退款",
   ""
 ].join("\n");
 
@@ -571,5 +622,12 @@ test("g08 拦截：缺少最终结论", () => {
   const md = selfcheck.replace(/通过/g, "待定");
   const r = gate("g08-selfcheck", "08", { "08-自检报告.md": md });
   assert.equal(r.ok, false);
-  assert.match(r.errors.join("；"), /缺少最终结论/);
+  assert.match(r.errors.join("；"), /最终结论/);
+});
+
+test("g08 拦截：旧式三段报告缺少必需章节，发布解析器会拒收", () => {
+  const old = ["# 自检报告", "", "## 验收对照", "", "| 验收 | 结论 | 证据 |", "| --- | --- | --- |", "| AC-01 | 通过 | A.java:1 测试 |", "", "## 结论", "", "通过", ""].join("\n");
+  const r = gate("g08-selfcheck", "08", { "08-自检报告.md": old });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join("；"), /交付报告不合格/);
 });

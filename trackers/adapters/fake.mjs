@@ -37,8 +37,12 @@ class Fake {
   async listAssigned({ since } = {}) {
     const doc = this.read();
     const list = doc.issues ?? [];
+    // 与真实平台对齐：配置了 owner 就只返回指派给该用户的需求（支持 ';' 分隔多人）。
+    const owner = this.cfg.owner ?? this.cfg.assignee;
+    const mine = owner ? String(owner).split(";").map((s) => s.trim()).filter(Boolean) : null;
     return list
       .filter((it) => !since || Date.parse(it.updatedAt ?? 0) > Date.parse(since))
+      .filter((it) => !mine || mine.includes(String(it.assignee ?? "")))
       .map((it) => ({
         id: String(it.id),
         key: it.key ?? "FAKE-" + it.id,
@@ -49,8 +53,33 @@ class Fake {
         assignee: it.assignee ?? "",
         updatedAt: it.updatedAt ?? new Date(0).toISOString(),
         labels: it.labels ?? [],
+        dueDate: it.dueDate ?? it.due ?? null,
+        priority: it.priority ?? null,
+        commentCount: Array.isArray(it.comments) ? it.comments.length : undefined,
         raw: it,
       }));
+  }
+
+  /** 复查单条需求：用于 poll 时对「本轮列表里没出现」的快照做离开视野复查。 */
+  async fetchIssue(id) {
+    const doc = this.read();
+    const it = (doc.issues ?? []).find((x) => String(x.id) === String(id));
+    if (!it) return null;
+    return {
+      id: String(it.id),
+      key: it.key ?? "FAKE-" + it.id,
+      title: it.title ?? "(无标题)",
+      url: it.url ?? "",
+      status: it.status ?? "Open",
+      statusCategory: normalizeCategory(it.status),
+      assignee: it.assignee ?? "",
+      updatedAt: it.updatedAt ?? new Date(0).toISOString(),
+      labels: it.labels ?? [],
+      dueDate: it.dueDate ?? it.due ?? null,
+      priority: it.priority ?? null,
+      commentCount: Array.isArray(it.comments) ? it.comments.length : undefined,
+      raw: it,
+    };
   }
 
   async fetchRequirement(issue) {
@@ -92,7 +121,9 @@ class Fake {
     const doc = this.read();
     const it = (doc.issues ?? []).find((x) => String(x.id) === String(issue.id));
     if (!it) throw new Error("fake: 找不到 issue " + issue.id);
-    it.status = id === "done" ? "Done" : "In Progress";
+    // 同时接受迁移 id（done/in_progress）与目标状态值（Done/In Progress），与真实平台「传状态值」的用法对齐。
+    const target = String(id ?? "");
+    it.status = /^(done|in_progress|in progress|in-progress)$/i.test(target) ? (target.toLowerCase() === "done" ? "Done" : "In Progress") : target;
     it.updatedAt = new Date().toISOString();
     this.write(doc);
     return { ok: true };

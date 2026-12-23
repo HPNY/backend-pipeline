@@ -1,0 +1,736 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "示例工单 API（OpenAPI 3）",
+    "version": "2.1.0",
+    "description": "用于 backend-pipeline 探针测试的本地夹具：components.schemas、allOf/oneOf、additionalProperties、循环引用与中文描述。"
+  },
+  "servers": [
+    {
+      "url": "https://example.invalid/api/v2",
+      "description": "仅用于展示，不参与路径匹配"
+    }
+  ],
+  "tags": [
+    {
+      "name": "工单",
+      "description": "工单相关接口"
+    },
+    {
+      "name": "审计",
+      "description": "工单审计"
+    },
+    {
+      "name": "通知",
+      "description": "消息通知"
+    },
+    {
+      "name": "系统",
+      "description": "系统运维接口"
+    }
+  ],
+  "paths": {
+    "/tickets": {
+      "get": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "查询工单列表",
+        "description": "分页查询工单，支持按状态与关键字过滤。",
+        "operationId": "listTickets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TraceHeader"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "按工单状态过滤",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OPEN",
+                "IN_PROGRESS",
+                "RESOLVED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "description": "按标题或描述关键字搜索",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TicketResponse"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "创建工单",
+        "description": "创建一个新的工单并返回统一响应。",
+        "operationId": "createTicket",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TraceHeader"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/CreateTicketBody"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TicketResponse"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
+    "/tickets/{ticketId}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TicketIdParam"
+        }
+      ],
+      "get": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "查询工单详情",
+        "description": "根据工单 ID 返回工单、附件、评论与处理人。",
+        "operationId": "getTicket",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TicketResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "工单"
+        ],
+        "summary": "更新工单状态",
+        "description": "流转工单状态并记录备注。",
+        "operationId": "updateTicket",
+        "requestBody": {
+          "required": true,
+          "description": "状态变更入参",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "OPEN",
+                      "IN_PROGRESS",
+                      "RESOLVED",
+                      "CLOSED"
+                    ],
+                    "description": "目标状态"
+                  },
+                  "remark": {
+                    "type": "string",
+                    "nullable": true,
+                    "description": "变更备注"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/TicketResponse"
+          }
+        }
+      }
+    },
+    "/tickets/{ticketId}/audits": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TicketIdParam"
+        }
+      ],
+      "get": {
+        "tags": [
+          "工单",
+          "审计"
+        ],
+        "summary": "查询工单审计记录",
+        "description": "返回某工单的全部审计记录（allOf 组合实体）。",
+        "operationId": "listTicketAudits",
+        "responses": {
+          "200": {
+            "description": "审计记录列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TicketAudit"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tickets/{ticketId}/notify": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/TicketIdParam"
+        }
+      ],
+      "post": {
+        "tags": [
+          "工单",
+          "通知"
+        ],
+        "summary": "发送工单通知",
+        "description": "按通知渠道（邮件或 Webhook）发送工单提醒。",
+        "operationId": "notifyTicket",
+        "requestBody": {
+          "required": true,
+          "description": "通知渠道与内容",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifyChannel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "通知已受理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accepted": {
+                      "type": "boolean",
+                      "description": "是否已受理"
+                    },
+                    "channel": {
+                      "$ref": "#/components/schemas/NotifyChannel"
+                    },
+                    "retryAfterSeconds": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "建议重试等待秒数"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "系统"
+        ],
+        "summary": "健康检查",
+        "description": "返回服务运行状态。",
+        "operationId": "healthCheck",
+        "responses": {
+          "200": {
+            "description": "服务正常",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "description": "服务状态",
+                      "example": "UP"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "TicketIdParam": {
+        "name": "ticketId",
+        "in": "path",
+        "required": true,
+        "description": "工单 ID",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "TraceHeader": {
+        "name": "X-Trace-Id",
+        "in": "header",
+        "required": false,
+        "description": "链路追踪 ID",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "requestBodies": {
+      "CreateTicketBody": {
+        "required": true,
+        "description": "创建工单请求体",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TicketCreateRequest"
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "TicketResponse": {
+        "description": "统一响应（工单）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiResponse"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "参数或业务错误",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ApiResponse": {
+        "type": "object",
+        "description": "统一响应包装（工单）",
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "请求是否成功",
+            "example": true
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "链路追踪 ID"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Ticket",
+            "description": "业务数据（工单）"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail",
+            "description": "错误详情，成功时为 null"
+          }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "description": "工单实体",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "attachments"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "工单 ID",
+            "example": "TK-1001"
+          },
+          "title": {
+            "type": "string",
+            "description": "工单标题",
+            "example": "登录页无法提交"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "RESOLVED",
+              "CLOSED"
+            ],
+            "description": "工单状态"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "default": "MEDIUM",
+            "description": "优先级"
+          },
+          "description": {
+            "type": "string",
+            "description": "问题描述"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "关闭时间，未关闭为 null"
+          },
+          "assignee": {
+            "$ref": "#/components/schemas/User",
+            "description": "处理人"
+          },
+          "reporter": {
+            "$ref": "#/components/schemas/User",
+            "description": "报告人"
+          },
+          "attachments": {
+            "type": "array",
+            "description": "附件列表",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          },
+          "comments": {
+            "type": "array",
+            "description": "评论列表",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            }
+          },
+          "labels": {
+            "type": "object",
+            "description": "标签键值对",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "extra": {
+            "type": "object",
+            "description": "扩展字段（值为附件元数据）",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "description": "附件元数据",
+        "required": [
+          "fileId",
+          "fileName"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "文件 ID",
+            "example": "att-001"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "文件名",
+            "example": "screenshot.png"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "文件大小（字节）"
+          },
+          "uploader": {
+            "$ref": "#/components/schemas/User",
+            "description": "上传人"
+          }
+        }
+      },
+      "Comment": {
+        "type": "object",
+        "description": "工单评论（自引用楼中楼）",
+        "required": [
+          "id",
+          "content",
+          "author"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "评论 ID"
+          },
+          "content": {
+            "type": "string",
+            "description": "评论内容"
+          },
+          "author": {
+            "$ref": "#/components/schemas/User",
+            "description": "评论作者"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/Comment",
+            "description": "父评论（楼中楼）"
+          },
+          "attachments": {
+            "type": "array",
+            "description": "评论附件",
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            }
+          }
+        }
+      },
+      "User": {
+        "type": "object",
+        "description": "用户（自引用汇报线）",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "用户 ID"
+          },
+          "name": {
+            "type": "string",
+            "description": "用户姓名"
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "nullable": true,
+            "description": "邮箱"
+          },
+          "manager": {
+            "$ref": "#/components/schemas/User",
+            "description": "直属上级"
+          }
+        }
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "description": "错误详情",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "错误码",
+            "example": "TICKET_NOT_FOUND"
+          },
+          "message": {
+            "type": "string",
+            "description": "错误信息"
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "链路追踪 ID"
+          }
+        }
+      },
+      "TicketCreateRequest": {
+        "type": "object",
+        "description": "创建工单入参",
+        "required": [
+          "title",
+          "priority"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "工单标题"
+          },
+          "description": {
+            "type": "string",
+            "description": "问题描述"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ],
+            "description": "优先级"
+          },
+          "attachmentIds": {
+            "type": "array",
+            "description": "已上传附件 ID 列表",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labels": {
+            "type": "object",
+            "description": "自定义标签",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AuditBase": {
+        "type": "object",
+        "description": "审计公共字段",
+        "required": [
+          "createdBy"
+        ],
+        "properties": {
+          "createdBy": {
+            "type": "string",
+            "description": "创建人"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "创建时间"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "更新时间"
+          }
+        }
+      },
+      "TicketAudit": {
+        "description": "工单审计记录（allOf 组合）",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuditBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ticketId",
+              "action"
+            ],
+            "properties": {
+              "ticketId": {
+                "type": "string",
+                "description": "所属工单 ID"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "CREATE",
+                  "UPDATE",
+                  "CLOSE"
+                ],
+                "description": "审计动作"
+              },
+              "remark": {
+                "type": "string",
+                "nullable": true,
+                "description": "审计备注"
+              }
+            }
+          }
+        ]
+      },
+      "NotifyChannel": {
+        "description": "通知渠道（oneOf）",
+        "oneOf": [
+          {
+            "type": "object",
+            "title": "邮件通知",
+            "required": [
+              "type",
+              "email"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "EMAIL"
+                ],
+                "description": "渠道类型：邮件"
+              },
+              "email": {
+                "type": "string",
+                "format": "email",
+                "description": "通知邮箱"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "title": "Webhook 通知",
+            "required": [
+              "type",
+              "webhook"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "WEBHOOK"
+                ],
+                "description": "渠道类型：Webhook"
+              },
+              "webhook": {
+                "type": "string",
+                "format": "uri",
+                "description": "回调地址"
+              },
+              "secret": {
+                "type": "string",
+                "nullable": true,
+                "description": "签名密钥"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
