@@ -7,7 +7,7 @@ import {
 } from "./md.mjs";
 import { parseReport } from "./report.mjs";
 
-const PLACEHOLDER_RE = /(?:^|[^A-Za-z])(TODO|FIXME|XXX|TBD|HACK|待实现|待补充|待完善|占位|略)(?:$|[^A-Za-z])/;
+const PLACEHOLDER_RE = /(?:^|[^A-Za-z_])(TODO|FIXME|XXX|TBD|HACK|待实现|待补充|待完善|占位|略)(?:$|[^A-Za-z_])/;
 const TRIAGE_VERDICTS = ["auto", "needs-info", "blocked", "not-mine"];
 const TRIAGE_CATEGORIES = ["independent", "needs-backend", "uncertain"];
 
@@ -486,7 +486,9 @@ const GATES = {
     }
     const acIds = ids(ctx.text("01") ?? "");
     if (acIds.length) {
-      const uncovered = acIds.filter((id) => !new RegExp(id.replace("-", "[-_]?"), "i").test(files.join("\n") + log));
+      // 只扫文件名会把「07-测试/测试清单.md」里的 AC 编号全判成未覆盖，必须扫文件正文。
+      const testText = files.map((f) => ctx.stat("07-测试/" + f)?.body ?? "").join("\n");
+      const uncovered = acIds.filter((id) => !new RegExp(id.replace("-", "[-_]?"), "i").test(testText + log));
       if (uncovered.length) warnings.push(`以下验收编号未在测试中出现：${uncovered.join("、")}`);
     }
     return errors.length ? fail(errors, warnings) : { ok: true, errors: [], warnings };

@@ -1,200 +1,201 @@
 ---
 name: backend-requirement-to-code
-description: "把后端收到的需求（一段文字、一份文档、几行接口描述、平台工单）转成可编译可测试的后端工程。先做 00a 可执行性分诊（auto / needs-info / blocked / not-mine），再走 01–08 九个开发阶段，每阶段一个产物加一道校验闸门，测试由 pipeline verify 真实复跑。用户说「把这个需求实现成后端代码」「从需求到代码」「按这个接口文档写个服务」「需求评审完帮我落实现」「帮我处理这个平台需求」时使用。"
+description: "把后端需求（一段文字、一份文档、几行接口描述、平台工单）全自动转成可编译可测试的后端工程。先做 00a 可执行性分诊（auto / needs-info / blocked / not-mine），再逐阶段走 01–08，每阶段一个产物过一道闸门，测试由 pipeline verify 真实复跑（mvn test / npm test）。当用户说「把这个需求实现成后端代码」「从需求到代码」「按这个接口文档写个服务」「需求评审完帮我落实现」「帮我处理这个平台需求」，或给出需求/PRD/接口清单要求落成后端服务时使用。"
 ---
 
-## 目标
+# 后端需求 → 可运行后端工程（全自动流水线）
 
-把后端需求转成能通过 `pipeline verify`（`mvn test` / `npm test`）的后端工程，每一步留下可核对的证据；对不可执行、信息不足或不属于本后端的「需求」，在动手前就明确说出来，而不是硬写。
+## 这份技能是什么
 
-## 何时用
+一条**可以直接跑完**的流水线：你（agent）按下面的循环推进，每个阶段写一个产物、过一道闸门，闸门不过就修产物重试，直到 08 自检报告通过。流水线的确定性部分（提示词渲染、闸门校验、真实复跑）由 `backend-pipeline` 的命令行负责，**它不会替你写代码**——写产物的是你。
 
-用户给出需求原文（文字、markdown、接口列表、PRD 片段、平台工单），要落成后端代码。只要产出物包含「分诊 + 接口契约 + 数据模型 + 可运行代码 + 测试」，就走这条流水线。
+终点不是一个 Markdown 文档，而是：`06-代码/` 下有一个能通过 `mvn -q test` 的真实工程，`07-验证记录.exec.json` 里有机器写的退出码 0，`08-自检报告.md` 六节齐全。
 
-不适用于：纯前端页面、一次性脚本、改一行配置。
-
-## 两种进入方式
-
-- **手工驱动**：用户给需求文件 → `pipeline init` → `pipeline run <slug> <stage>` 拿提示词 → 写产物 → `pipeline check <slug> <stage>`。
-- **平台值守（watch）**：`watch poll` 已把任务入队到 `queue/<tracker>/<slug>/`，`prompt.md` 就是完整任务说明（含阶段清单、硬约束、greenfield/brownfield 要求）。先读 `prompt.md` 与 `meta.json`，按其执行；分诊后用 `watch judge <task>` 记账，完成后把 08 报告复制为 `report.md` 再 `watch publish <task>`。
-
-根目录是 `backend-pipeline/`（相对工作区）。
-
-## 0 · 建 run
+## 0. 定位仓库（每次先做）
 
 ```bash
-cd backend-pipeline
-node bin/pipeline.mjs init <slug> --req <需求文件路径> --stack spring-boot
+# 在下面几个位置找 pipeline.json，找到哪个就用哪个
+ls pipeline.json 2>/dev/null || ls backend-pipeline/pipeline.json 2>/dev/null
+echo $BP_PIPELINE_HOME   # 也可以用环境变量显式指定
 ```
 
-`slug` 取需求主题的小写连字符形式（如 `order-center`）。`--req -` 从 stdin 读。
+找到后把它记作 `<REPO>`，后续所有命令都在 `<REPO>` 下执行。仓库根目录有：`pipeline.json`（阶段与闸门声明）、`bin/pipeline.mjs`（流水线 CLI）、`prompts/`、`templates/`、`stacks/`。
 
-需求原文逐字进 `00-需求原文.md`，**禁止润色、禁止补写**。它是后续所有澄清与分诊的锚点。
+## 1. 前置检查（缺一就先解决，别硬跑）
 
-## 0a · 先分诊（不可跳过）
-
-```bash
-node bin/pipeline.mjs run <slug> 00a    # 拿分诊提示词
-# …按提示词产出 runs/<slug>/00a-分诊.md、triage.json，以及 evidence/ 下的取证文件…
-node bin/pipeline.mjs check <slug> 00a  # g00a-triage 必须通过
-```
-
-四选一，写进 `triage.json` 的 `verdict`：
-
-| verdict | 何时判 | 之后做什么 |
+| 项 | 要求 | 缺了怎么办 |
 | --- | --- | --- |
-| `auto` | 信息足够、无阻塞性缺口，可直接开发 | 继续 01–08 |
-| `needs-info` | 有必须由需求方回答的阻塞性缺口 | 写 `runs/<slug>/pending-questions.md`（逐条列出问题、为什么阻塞、找谁确认）；平台任务再把同一份清单写到 `queue/<tracker>/<slug>/pending-questions.md`，执行 `watch judge <task> --verdict needs-info` 回写并暂停。**停止，不进入 01** |
-| `blocked` | 依赖外部条件未就绪（下游接口、权限、数据、其他团队排期） | `watch judge <task> --verdict blocked`（或 `pause`）；停止 |
-| `not-mine` | 纯前端/纯数据/不属于本后端仓库，或 brownfield 强制模式未映射到任何仓库 | `watch judge <task> --verdict not-mine`；停止，不写代码 |
+| Node.js | ≥ 20 | 必须先解决，流水线本身跑不起来 |
+| Java + Maven | `spring-boot` 栈需要 JDK 17+ 与 Maven 3.9+ | Maven 不在 `PATH` 时用 `BP_MAVEN` 指向 `mvn`/`mvn.cmd` 的绝对路径 |
+| Node + npm | `nest-ts` 栈需要 | 需要能访问 npm registry |
+| 依赖离线可用 | 首次构建会下载依赖 | 选 `.m2` / `node_modules` 里已有的版本；不确定就先跑一次 `pipeline verify` 看失败原因 |
 
-`category` 三选一：`independent`（本仓库可独立完成）/ `needs-backend`（需其他后端模块或团队配合）/ `uncertain`（不确定）。
+判断该用哪个栈：需求里写了技术栈就按它；没写就看 `pipeline stacks`，默认 `spring-boot`。
 
-`gaps` 每项：`{ id: "G-01", item, evidence, whoCanAnswer, impact, blocking: true|false }`。`blocking` 必须是布尔值；阻塞性缺口必须写明谁能回答；`whoCanAnswer` 不能写「无需确认/无/待定位」。`evidence` 是文件路径数组，每项必须真实存在于 `runs/<slug>/` 内（如 `runs/<slug>/evidence/swagger-退款.md`）；没取证就写 `[]`，不要编。
-
-铁律：
-
-- `verdict: auto` 时不允许任何 `blocking: true`；`needs-info` / `blocked` 时至少要有一项 `blocking: true`；
-- `00a-分诊.md` 四节齐全（分诊结论 / 缺口清单 / 取证记录 / 下一步），写明 verdict 与 category；缺口表「是否阻塞」列标 `是/true/blocking/阻塞` 的行数必须等于 JSON 里的阻塞数，每个缺口编号都要出现在 md；
-- 没有证据不得写「已确认」；阻塞性假设不得为了过闸门标成非阻塞。
-
-### 取证工具：Swagger 探针
-
-需要核对接口是否存在、字段是否定义、枚举有哪些值时，用 `bin/probe.mjs`，不要凭记忆：
+## 2. 建 run
 
 ```bash
-mkdir -p runs/<slug>/evidence
-node bin/probe.mjs swagger --url <接口文档地址或本地 JSON 路径> \
-  --cache runs/<slug>/evidence/swagger-cache.json \
-  --kw <关键词[,关键词]> > runs/<slug>/evidence/swagger-<关键词>.md
-node bin/probe.mjs swagger --url <...> --path orders --kw 退款 --json   # 路径段与关键词取交集
-node bin/probe.mjs swagger --url <...> --def Refund --json              # 查实体字段
+node bin/pipeline.mjs init <slug> --req <需求文件> --stack spring-boot --title "<人读的标题>"
 ```
 
-- 仅支持 Swagger 2.0 / OpenAPI 3.x 的 JSON（不解析 YAML）；`--path` 是整段相等（`orders` 命中 `/orders/{id}`，不命中 `/reorder`）；`--kw` 与 `--path` 同时给是 AND。
-- 远程抓取失败会重试（默认 3 次，指数退避）；全部失败且 `--cache` 文件存在时降级读缓存并提示「实时抓取失败，使用缓存」，退出码 0；本地路径不存在不降级。
-- 无命中时人类输出以「未找到匹配」开头、退出码 0——这本身可以作为「文档未定义」的证据，把输出文件写进 `triage.json` 的 `evidence`。
-- 退出码 1 是运行失败、2 是用法错误，不要把失败输出当成「未找到」的证据。
+- `slug` 用需求主题的小写连字符（`order-center`、`todo-service`）。
+- `--req -` 从 stdin 读；需求原文逐字进 `00-需求原文.md`，**禁止润色、禁止补写**。
+- 没有现成需求文件就把用户给的文字原样存成文件再传进去。
 
-## 1–5 · 逐阶段推进（只有 verdict=auto 才能进入）
+## 3. 全自动循环（核心）
 
-每个阶段固定三步：
+```
+for stage in 00a, 01, 02, 03, 04, 05, 06, 07, 08:
+    prompt = node bin/pipeline.mjs run <slug> <stage>      # 渲染该阶段提示词
+    artifacts = 按 prompt + templates/<阶段>.md 写产物
+    while not (node bin/pipeline.mjs check <slug> <stage>): # 闸门不过
+        读错误行 → 只改对应产物 → 重新 check（不要跳到下一阶段）
+    阶段通过才继续
+node bin/pipeline.mjs status <slug>                        # 期望 10/10
+```
+
+纪律：
+
+- **一个阶段一次只干一件事**。`check` 报错就修，修完立刻再 `check`，不要攒着。
+- **提示词不必整段背下来**：`pipeline run` 输出的提示词是给「第一次做」用的；熟悉之后直接读 `templates/<阶段>.md` + 闸门错误行，效率更高。
+- **不要跳过闸门**：`pipeline.json` 里声明了什么就校验什么，绕过它等于把风险留到交付。
+- `00a` 之前先想清楚：**这条需求该不该做**。判 `needs-info` 比硬写有价值得多。
+
+## 4. 阶段速查表
+
+| 阶段 | 产物 | 闸门 | 一句话要求 |
+| --- | --- | --- | --- |
+| 00 | `00-需求原文.md` | g00-requirement | 原文逐字，≥10 字符，无 TODO/待补充 |
+| 00a | `00a-分诊.md` + `triage.json` | g00a-triage | 四选一 verdict、三选一 category、缺口带 `blocking` 布尔、证据文件必须真实存在 |
+| 01 | `01-需求澄清.md` | g01-clarify | ≥3 条复选框验收标准（假设/当/则）、「假设」表含**级别**列、「不做」章节 |
+| 02 | `02-领域模型.md` | g02-domain | 实体表（表头含「实体」）≥2 行、状态机表 ≥3 个状态、「不变量/业务规则」≥2 条 |
+| 03 | `03-接口契约.md` | g03-api | ≥3 个 `METHOD /path`、错误码表、四项约定（统一响应/分页/幂等/鉴权） |
+| 04 | `04-数据模型.md` | g04-data | ≥2 张 `CREATE TABLE`、每张有主键、含 `created_at`、有索引、索引给理由 |
+| 05 | `05-实现计划.md` | g05-plan | 文件清单表（列：路径 + 职责）≥3 行、03 的每个端点都要出现、给批次与风险 |
+| 06 | `06-代码/` | g06-code | 清单里每个文件都存在、目录下每个源文件都登记、单文件 ≥5 行、无占位词 |
+| 07 | `07-测试/` + `07-验证记录.md` | g07-test | ≥3 个测试用例、**必须**先跑 `pipeline verify`、退出码 0 |
+| 08 | `08-自检报告.md` | g08-selfcheck | 六节齐全、验收对照表每行有可核查证据、结论三态 |
+
+## 5. 00a 分诊：先判断该不该做
+
+`triage.json` 形状：
+
+```json
+{
+  "verdict": "auto | needs-info | blocked | not-mine",
+  "category": "independent | needs-backend | uncertain",
+  "reason": "一句话说明为什么是这个判定",
+  "gaps": [{ "id": "G-01", "item": "...", "evidence": ["01-需求原文.md"], "whoCanAnswer": "产品经理", "impact": "...", "blocking": true }],
+  "evidence": ["00-需求原文.md"]
+}
+```
+
+- `auto`：无 `blocking: true` 缺口，且 00a 的 md 里四个章节（分诊结论 / 缺口清单 / 取证记录 / 下一步）齐全。
+- `needs-info`：至少一条 `blocking: true`，并写 `pending-questions.md`；平台任务再 `watch judge <task> --verdict needs-info` 回写并暂停。
+- `evidence` 里的路径必须真实存在于 run 目录内，**没取证就写 `[]`**。
+- 判完立刻 `check <slug> 00a`，别等到 01 才发现 triage.json 格式不对。
+
+## 6. 01–05：写文档的硬要求
+
+这几道闸门只查结构，不查文采，所以**结构必须逐条对齐**：
+
+- **01**：验收标准用 `- [ ]` 复选框，每条同时出现「假设/给定」「当/When」「则/那么/结果」中的至少两项；「假设」章节必须是表格且有**级别**列，值只能是 `阻塞` / `非阻塞`；必须有「不做什么 / 范围边界」章节。
+- **02**：实体表表头写「实体」「字段」；状态机用表格列状态与流转，状态名要短（≤20 字符才计入）；领域规则用「必须 / 禁止 / 不得」写，≥2 条。
+- **03**：端点写成 `POST /api/todos` 这样的行内或表格写法（`### GET /path` 也行）；错误码单独一张表；**四个约定关键词必须出现**：统一响应、分页、幂等、鉴权（本版不做也要写明「本版不做」与后续计划）。
+- **04**：DDL 放在 `sql` 围栏里，`CREATE TABLE` 顶格写；每张表 `PRIMARY KEY`；含 `created_at`/`updated_at`；至少一个 `CREATE INDEX` 或 `UNIQUE`；索引理由写成表格。
+- **05**：文件清单第一列是路径（相对 `06-代码/`），第二列是职责；03 里出现的每个路径字符串都要在 05 中出现（端点映射表是给这个用的）。
+
+## 7. 06 代码：最容易翻车的阶段
+
+三道硬约束，任何一条不满足都会被判失败：
+
+1. **清单双向一致**：05 里登记的每个文件必须在 `06-代码/` 里存在；反过来 `06-代码/` 下每个 `.java/.ts/.py/.go/.xml/.json/.yml/.properties` 源文件都必须登记在 05 里（`target/`、`node_modules/`、`dist/` 会被跳过）。新增一个文件就回 05 补一行。
+2. **单文件 ≥5 行**，空壳文件会被拦。
+3. **无占位词**：`TODO`、`FIXME`、`XXX`、`TBD`、`HACK`、`待实现`、`待补充`、`待完善`、`占位`、`略`。注意 `TODO_NOT_FOUND` 这类错误码不会误判（闸门按标识符边界判断），但**注释里写 `TODO:` 会被拦**。
+
+工程本身的要求：
+
+- 用 `stacks/<栈>.md` 的目录与依赖约定；`pom.xml` / `package.json` 的版本尽量选本地缓存里已有的，避免首次构建联网失败。
+- 业务代码与测试代码都在工程内（Maven 的 `src/test/java`、npm 的 `test/`），不要在 `06-代码/` 外面另放一份会漂移的副本。
+- 写完先自己过一遍：文件数、行数、有没有 `TODO`、清单是否同步。
+
+## 8. 07 测试与验证：只认机器记录
 
 ```bash
-node bin/pipeline.mjs run <slug> <NN>      # 拿到该阶段的完整提示词
-# …按提示词把产物写进 run 目录…
-node bin/pipeline.mjs check <slug> <NN>    # 闸门校验，必须 OK 才进下一阶段
+node bin/pipeline.mjs verify <slug>      # 真实执行栈声明的命令，写 07-验证记录.exec.json
+# 本机 Maven 不在 PATH 时：
+$env:BP_MAVEN = "C:\path\to\apache-maven-x.y.z\bin\mvn.cmd"   # PowerShell
+BP_MAVEN=/path/to/apache-maven/bin/mvn node bin/pipeline.mjs verify <slug>  # bash
 ```
 
-`run` 对 01 及之后有两道前置检查：g00a 必须通过；`triage.json` 的 `verdict` 必须是 `auto`。不满足会直接报错「00a 分诊闸门尚未通过…」或「分诊判定为 X，不是 auto…」。
+- `verify` 在 `06-代码/` 里自动找含标记文件（`pom.xml` / `package.json`）的最浅目录；找不到或同级多个候选时用 `--cwd`。
+- **禁止手写测试通过**：g07 必须看到 `07-验证记录.exec.json`，且 `ok: true`、每条命令 `exitCode === 0`、未超时。手改这个文件等于伪造证据，不要做。
+- `07-测试/` 至少要有一个文件且能被识别出 ≥3 个用例（`@Test`、`it(`、`test(`）。真实测试在 `06-代码` 的测试目录里时，在 `07-测试/测试清单.md` 写清用例清单、对应验收与预期结果，并列出真实的 `@Test` 方法名。
+- `07-验证记录.md` 写实际执行的命令、退出码、耗时、测试汇总；允许如实记录历史失败轮次，闸门以**最后一轮**为准。
+- 验证失败就先修代码再 `verify`，不要改验证记录。
 
-| 阶段 | 产物 | 这一阶段真正要解决的问题 |
+## 9. 08 自检报告：六节 + 三态
+
+必须是二级标题的这六节（关键词命中即可，编号随意）：
+
+| 章节 | 必须包含 |
+| --- | --- |
+| 完成范围 | 实际做了什么，指向具体文件 |
+| 未完成项 | 没做的与原因 |
+| 验收对照表 | 表头含「验收」与「证据」，每行证据必须可核查（`文件:行号`、测试方法名、命令输出） |
+| 闸门结果 | 十道闸门逐条结果 |
+| 已知限制 | 限制与范围外说明 |
+| 最终结论 | 只能是 `通过` / `有条件通过` / `不通过` |
+
+结论为「通过」时，前面五节必须真的支持它：有未完成项就写「有条件通过」或说明为何不影响判定。
+
+## 10. 收尾与平台回写（可选）
+
+```bash
+node bin/pipeline.mjs status <slug>       # 期望 10/10 阶段通过
+```
+
+如果任务是平台值守进来的（`queue/<tracker>/<slug>/prompt.md`），继续：
+
+```bash
+node bin/watch.mjs judge <tracker>/<slug>          # 分诊后记账
+cp runs/<slug>/08-自检报告.md queue/<tracker>/<slug>/report.md
+node bin/watch.mjs report <tracker>/<slug>         # 校验六节报告
+node bin/watch.mjs approve <tracker>/<slug> --by <审批人>   # brownfield 必需
+node bin/watch.mjs publish <tracker>/<slug> --dry-run
+node bin/watch.mjs publish <tracker>/<slug>        # 回写 + 回读确认
+```
+
+`watch` 不 clone、不 checkout、不 push；代码改动需要你自己落盘。
+
+## 11. 常见失败与对策
+
+| 现象 | 原因 | 对策 |
 | --- | --- | --- |
-| 01 需求澄清 | `01-需求澄清.md` | 把歧义摊到桌面上：每条假设写清「级别（阻塞/非阻塞）+ 影响 + 如何证伪」，并明确「不做什么」；≥3 条 Given-When-Then 验收标准 |
-| 02 领域建模 | `02-领域模型.md` | 实体、状态机（≥3 状态）、领域不变量（≥2 条，用「必须/禁止」） |
-| 03 接口契约 | `03-接口契约.md` | 每个端点 METHOD+路径+请求+响应+错误码；分页/幂等/鉴权/统一响应四份约定 |
-| 04 数据模型 | `04-数据模型.md` | 完整 DDL、主键、审计字段、索引理由，且与 03 逐字段对齐 |
-| 05 实现计划 | `05-实现计划.md` | 文件清单表（路径/职责/对应端点/依赖）+ 任务拓扑 + 风险回滚 |
+| `阶段 0X 产物为空或过短` | 文件没写或写了空壳 | 按模板写完整内容 |
+| `假设表缺少「级别」列` | 表头没写级别 | 列名写「级别」，值写 `阻塞`/`非阻塞` |
+| `缺少约定说明：分页、幂等…` | 03 没写这四项 | 每项一段，明确「本版做/不做」 |
+| `DDL 表数量不足` | 只写了一张表 | 至少两张（主表 + 日志/关联表） |
+| `X 个源文件未登记在 05 文件清单中` | 新增文件没回写清单 | 回 05 补行，路径与真实路径一致 |
+| `残留占位标记` | 注释里有 TODO / 待实现 | 改成完整实现或删除该注释 |
+| `缺少机器执行证据 07-验证记录.exec.json` | 没跑 `verify` | 跑 `verify`，不要手写 |
+| `缺少必需章节：## 完成范围` | 08 章节关键词不匹配 | 按第 9 节的六节标题写 |
+| `mvn: command not found` | Maven 不在 PATH | `BP_MAVEN` 指向绝对路径，或先装 Maven |
+| 依赖下载失败 / 构建超时 | 离线环境 | 选本地缓存已有的依赖版本，或在联网环境重跑 |
 
-**03 的端点写法有讲究**：闸门只在「方法 + 空格 + 路径」出现在同一行时识别端点，表格把「方法」「路径」拆成两列会识别不到。用 `### GET /api/v1/orders` 这样的小节标题，或在表格单元格里写 `POST /api/v1/orders`。
+## 12. 禁止事项
 
-**04 的 DDL**：只统计代码围栏里的 `CREATE TABLE`；正文散文里的「CREATE TABLE」不算，但也不要用 `SHOW CREATE TABLE` 示例干扰。
+- 不要手写 `07-验证记录.exec.json` 或把测试结论写成「已通过」而不跑 `verify`。
+- 不要为了满足闸门编造证据路径、验收证据或测试输出。
+- 不要跳过 00a 直接写代码；判 `needs-info` 时不要「先做一版再说」。
+- 不要把闸门没通过的状态说成完成。
+- 不要改 `pipeline.json` 的闸门定义来让产物过关——要改就先说明理由并取得同意。
 
-## 6 · 写代码
+## 13. 质量自检（交付前过一遍）
 
-严格按 05 的文件清单落地。新增文件必须在 08 里说明原因。
-
-栈规范在 `stacks/` 下，`run` 会把对应栈规范整篇塞进提示词：
-
-- `spring-boot`：Spring Boot 3 + Java 17 + MyBatis-Plus，统一 `Result<T>`、全局异常、`PageResult`、`@TableLogic`、`@Version`
-- `nest-ts`：NestJS + TypeScript + Prisma，`TransformInterceptor`、`AllExceptionsFilter`、`PageResult`、DTO 校验
-
-分层不得越界：Controller 不直接访问 Repository。统一响应/异常/分页禁止各写各的。代码里禁止 `TODO / FIXME / XXX / 待实现`。
-
-## 7 · 真实跑测试（verify 落盘，不靠手写）
-
-**这一阶段最容易造假，也最容易被识破。**
-
-```bash
-node bin/pipeline.mjs verify <slug>             # 默认在 06-代码/ 下自动发现工程
-node bin/pipeline.mjs verify <slug> --cwd <目录>  # 多候选或 brownfield 真实仓库时显式指定
-```
-
-- 按 `.meta.json` 的栈执行 `pipeline.json` 里 `verify.<stack>` 的命令（spring-boot：`mvn -q test`；nest-ts：`npm install --no-audit --no-fund` → `npm run build --if-present` → `npm test`），失败即停，真实退出码与输出末尾 4000 字符落盘到 `07-验证记录.exec.json`。
-- 验证通过（退出码 0）才写 `07-测试/` 的测试用例和 `07-验证记录.md`（命令、关键输出、退出码、测试名）；测试用例数 ≥3，用例名尽量带 01 的验收编号（`AC-01`）。
-- `07-验证记录.md` 必须含退出码字样，且**最后一轮**证据是通过；g07 同时要求 `07-验证记录.exec.json` 存在、`ok: true`、每条命令 `exitCode === 0` 且未超时。
-- 如果构建真的失败：修代码后重新 `verify`；不要手改 `exec.json`，也不要为了让闸门变绿改数字。栈没有声明验证命令时 verify 会报错，此时按提示手动执行并把真实结果写进验证记录（但 g07 仍要求机器记录，需要先在 `pipeline.json` 声明该栈的 verify 命令）。
-
-## 8 · 自检交付
-
-`08-自检报告.md` 必须是六节结构化报告（二级标题，标题含关键词即可，顺序不限，正文非空）：
-
-1. `## 完成范围`（或 已完成范围 / 完成内容）
-2. `## 未完成项`（没有就写「无」）
-3. `## 验收对照表`（或 验证证据 / 验收证据 / 验收结果 / 验收情况）：表格需含「验收」列（或「结论」列）与「证据/验证/测试」列，每行证据要能被核查：`文件:行号`、`#L12`、测试名、`BUILD`、`退出码`、`.java`/`.ts` 文件等
-4. `## 闸门结果`（或 闸门执行结果）
-5. `## 已知限制`（或 限制与范围外 / 已知局限）
-6. `## 最终结论`：正文必须写「通过 / 有条件通过 / 不通过」之一（取正文最早出现的判定词，最长优先）
-
-未通过项写原因和后续动作。最后跑一次全量校验：
-
-```bash
-node bin/pipeline.mjs check <slug>
-```
-
-## 平台值守任务（watch）的额外步骤
-
-1. 读 `queue/<tracker>/<slug>/prompt.md` 与 `meta.json`；确认 `mode`（greenfield / brownfield）、`stack`、`repo` 映射、`runSlug`。
-2. 在 `runs/<runSlug>/` 下工作。00a 分诊后执行 `node bin/watch.mjs judge <task>`（或显式 `--verdict`）；`needs-info` 先把清单写到 `queue/<tracker>/<slug>/pending-questions.md` 再 judge，watch 会回写并暂停。**只有 verdict=auto 才继续 01。**
-3. 01→08 完成后，把 `runs/<runSlug>/08-自检报告.md` 复制为 `queue/<tracker>/<slug>/report.md`，再 `node bin/watch.mjs publish <task>`。publish 会校验六节结构、确认任务未被暂停且结论为 auto；同一份报告不重复回写，内容变化作为修订版发布。
-4. **brownfield**：在存量仓库上修改，先读现有代码与规范，沿用现有分层/命名/错误处理/测试写法，不做无关重构、不升级依赖；不 commit/push/切分支/改远端；06 在 `06-代码/` 下输出改动说明（改动文件、每处改动点、影响范围、未做项）与 `changes.diff` 摘要；07 在真实仓库跑测试（`pipeline verify <runSlug> --cwd <仓库路径>`）；08 写明改动文件与影响范围。回写前必须由人执行 `node bin/watch.mjs approve <task> --by <审批人>`，未审批 `publish` 报 `APPROVAL_REQUIRED`。
-5. **greenfield**：在 `runs/<runSlug>/06-代码/` 下新建独立工程，不改动本仓库源码。
-6. 被暂停（needs-info / blocked / manual）就停下，不要继续编码；需求方更新需求后由人 `resume`，非 auto 结论会重新进入待评判，需要重新 judge。
-
-## 闸门语义
-
-闸门读的是 run 目录里的**产物文件与机器记录**，不读 agent 的自我汇报。说「我写好了」不算数。
-
-| 闸门 | 硬要求 |
-| --- | --- |
-| `g00-requirement` | 原文照录 ≥10 字，无占位符 |
-| `g00a-triage` | 四节齐全；triage.json 合法；阻塞数与 verdict 一致；证据文件真实存在；缺口编号/阻塞数在 md 中对得上；needs-info 必须有待确认清单 |
-| `g01-clarify` | ≥3 条 Given-When-Then 验收标准；有假设章节且带「级别」列；有「不做什么」 |
-| `g02-domain` | ≥2 实体；状态机 ≥3 状态；≥2 条不变量 |
-| `g03-api` | ≥3 端点；错误码表；四项约定 |
-| `g04-data` | ≥2 张围栏内 `CREATE TABLE`；主键；审计字段；索引 |
-| `g05-plan` | 文件清单表；每个端点都能映射到文件；任务拓扑 |
-| `g06-code` | 清单与代码双向对齐；无 TODO/FIXME；无空壳文件（≥5 行） |
-| `g07-test` | ≥3 个测试；验证记录最后一轮通过；必须有 `07-验证记录.exec.json` 且全部命令退出码 0、未超时 |
-| `g08-selfcheck` | 验收对照表（含验收列+证据列，每行证据可核查）；六节结构化报告齐全非空；结论三选一 |
-
-阈值都在 `pipeline.json` 的 `gates` 段，改阈值不用动代码。
-
-## 硬约束
-
-1. **原文照录**。`00-需求原文.md` 逐字复制，不许润色。
-2. **先分诊再动手**。00a 不通过或 verdict 不是 auto，不进入 01–08。
-3. **证据优先**。任何「已完成」都要带 `文件:行号`、测试名或命令+退出码；分诊证据必须是 run 目录内真实文件；测试以 `verify` 落盘的退出码为准。
-4. **无占位符**。代码里禁止 `TODO / FIXME / XXX / 待实现`，想留坑就写进 08 的「已知限制」。
-5. **闸门不过不前进**。`check` 报 FAIL 就修产物，不要跳阶段。
-6. **不伪造测试结果**。退出码是多少就写多少；不手改 `07-验证记录.exec.json`。
-7. **不越权**。brownfield 不 commit/push/切分支；不擅自 `resume` 或 `approve` 代替人决策；暂停任务不发布。
-
-## 排错
-
-| 现象 | 原因 |
-| --- | --- |
-| `init` 后 `check` 全 FAIL | 正常。模板只放在 `.templates/` 作结构参考，不是产物 |
-| `run 01` 报「00a 分诊闸门尚未通过」 | 先完成 `run 00a` → 写 `00a-分诊.md` + `triage.json` → `check 00a` |
-| `run 01` 报「分诊判定为 X，不是 auto」 | 流水线停在 00a；按 verdict 走 needs-info/blocked/not-mine 流程，或补充取证后重新分诊 |
-| `check 00a` 报「仍有 N 项阻塞性缺口却判 auto」 | 存在 `blocking: true` 的缺口；改判 `needs-info` 或 `blocked`，或补齐信息后把该缺口改为 `blocking: false` 并重新取证 |
-| `check 00a` 报证据文件不存在 | `triage.json.evidence` 必须写 `runs/<slug>/` 内的相对路径，且文件真实存在 |
-| 03 端点数为 0 | 端点没写成「方法+空格+路径」同一行，见上文 |
-| 05 报端点未映射 | 文件清单表的「对应端点」列要和 03 的端点逐字一致 |
-| 07 报缺 `07-验证记录.exec.json` | 没有真实运行 `pipeline verify <slug>`，手写验证记录不算 |
-| 07 报「机器验证记录显示验证未通过」 | 看 `exec.json` 的 `commands[].outputTail` 与退出码，修代码后重新 `verify`，别改记录 |
-| `verify` 报找不到工程/多个候选 | 用 `--cwd <工程目录>` 指定；spring-boot 需有 `pom.xml`，nest-ts 需有 `package.json` |
-| 08 报「交付报告不合格：缺少必需章节」 | 补齐六节二级标题且正文非空，见上文 |
-| `watch judge` 报「待确认清单回写失败/未确认」 | 看 `queue/<tracker>/<slug>/questions-failed.json`；任务仍是待评判，修复平台通道后重新 judge |
-| `watch publish` 报 `APPROVAL_REQUIRED` | brownfield 需先 `watch approve <task> --by <审批人>` |
-| `watch publish` 报 `PAUSED` / `NOT_JUDGED` | 任务处于暂停或未评判/非 auto；按流程 resume 并重新 judge |
+- [ ] `pipeline status` 显示 10/10 阶段通过
+- [ ] `07-验证记录.exec.json` 的 `ok` 为 `true`，命令退出码 0
+- [ ] `08-自检报告.md` 六节齐全，结论为三态之一，证据可核查
+- [ ] 05 的文件清单与 06 的实际文件完全一致
+- [ ] 代码里没有占位词，`06-代码/` 下没有空壳文件
+- [ ] 已知限制写的是真问题（内存实现、未接库、无鉴权、未做压测……），不是客套话

@@ -1,6 +1,6 @@
 # INSTALL —— 安装、自检与接手
 
-适用于 **backend-pipeline 1.1.0**。这份文档给两种读者：第一次拿到分发包的工程师，以及要把这条流水线接过去用的另一个 agent。完整原理与逐阶段说明见 [README.md](README.md)（English，主版）或 [README.zh-CN.md](README.zh-CN.md)（简体中文），agent 执行手册见 [skill/SKILL.md](skill/SKILL.md)，平台接入见 [trackers/README.md](trackers/README.md)。
+适用于 **backend-pipeline 1.1.1**。这份文档给两种读者：第一次拿到分发包的工程师，以及要把这条流水线接过去用的另一个 agent。完整原理与逐阶段说明见 [README.md](README.md)（English，主版）或 [README.zh-CN.md](README.zh-CN.md)（简体中文），agent 执行手册见 [skill/SKILL.md](skill/SKILL.md)，平台接入见 [trackers/README.md](trackers/README.md)。
 
 ## 1. 拿到的是什么
 
@@ -8,8 +8,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `backend-pipeline-1.1.0.zip` | 完整分发包（Windows 可直接解压） |
-| `backend-pipeline-1.1.0.tar.gz` | 同一份内容的 tar.gz |
+| `backend-pipeline-1.1.1.zip` | 完整分发包（Windows 可直接解压） |
+| `backend-pipeline-1.1.1.tar.gz` | 同一份内容的 tar.gz |
 | `SHA256SUMS` | 上面两个压缩包的 sha256，`<哈希>  <文件名>` 格式 |
 | `../MANIFEST.json`（包内也有） | 包内**每个文件**的 sha256 与字节数，供 `verify-package` 逐文件核对 |
 
@@ -39,16 +39,16 @@ mvn -v         # 可选：3.9+
 先解压，再进入包目录：
 
 ```bash
-# Windows PowerShell：Expand-Archive dist\backend-pipeline-1.1.0.zip -DestinationPath .
-# Linux / macOS：tar -xzf dist/backend-pipeline-1.1.0.tar.gz
-cd backend-pipeline-1.1.0
+# Windows PowerShell：Expand-Archive dist\backend-pipeline-1.1.1.zip -DestinationPath .
+# Linux / macOS：tar -xzf dist/backend-pipeline-1.1.1.tar.gz
+cd backend-pipeline-1.1.1
 ```
 
 ```bash
 # ① 逐文件完整性：期望末尾打印「校验 N / N 个文件一致」与「完整性校验通过。」
 node bin/verify-package.mjs
 
-# ② 166 个用例自检：期望 # pass 166 / # fail 0（约 10–30 秒，零依赖、不联网）
+# ② 169 个用例自检：期望 # pass 169 / # fail 0（约 10–30 秒，零依赖、不联网）
 node --test tests/
 
 # ③ 冒烟一次 init：在 runs/ 下建一个本地 run 并查看进度（不影响包完整性，runs/ 不在 MANIFEST 内）
@@ -118,7 +118,7 @@ node bin/watch.mjs serve --interval 300   # 常驻轮询；每轮写心跳 runs/
 - `notify.webhooks` 同样建议 `env:NAME`；留空数组 `[]` 表示不推送。
 - `watch init-config` 生成的配置会清空 `automation.repos` 与 `notify.webhooks`，只保留你选的平台；要重新生成已存在的文件需加 `--force`。
 
-## 7. 从 v1.0.x 升级到 1.1.0
+## 7. 从 v1.0.x 升级到 1.1.x
 
 用新包覆盖代码与文档文件即可；保留本地的 `runs/`、`queue/`、`trackers.config.json`。注意：
 

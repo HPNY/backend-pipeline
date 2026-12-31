@@ -2,7 +2,7 @@
 
 # backend-pipeline —— 从后端需求到可运行后端工程
 
-一条把「后端收到的需求」变成「能编译、能跑测试的后端工程」的 agent 自动化流水线。当前版本 **1.1.0**。
+一条把「后端收到的需求」变成「能编译、能跑测试的后端工程」的 agent 自动化流水线。当前版本 **1.1.1**。
 
 > 仓库：<https://github.com/HPNY/backend-pipeline> · 发布包：[Releases](https://github.com/HPNY/backend-pipeline/releases)
 
@@ -325,7 +325,7 @@ node bin/watch.mjs publish fake-local/fake-1001        # 校验报告 → 回写
 ```bash
 cd backend-pipeline
 node --test tests/
-# 166 tests / 166 pass / 0 fail（零第三方依赖，约 30s）
+# 169 tests / 169 pass / 0 fail（零第三方依赖，约 30s）
 ```
 
 测试覆盖：markdown 解析与端点提取；g00–g08 十道闸门的正反例；`triage` 分诊闸门与 `watch judge` 记账；`probe` 探针（Swagger 2 / OpenAPI 3、过滤、缓存降级、超时重试、CLI）；`verify` 真实验证（成功/失败即停/超时/输出截断/工程发现/CLI 分诊硬闸门）；`report` 六节报告解析与修订；`watch` 平台值守全流程（账本、暂停恢复、回写校验、审批、到期、通知、初始化配置）；trackers 接入层（契约 / 配置 / 注册表 / fake 往返）。fixtures 在 `tests/fixtures/`。
@@ -415,7 +415,7 @@ runs/order-center/
 
 `.templates/` 单独存放是刻意的：模板只是「长什么样」的参考，不是产物。早期版本把模板直接写成产物，结果 01–05 的闸门在 agent 什么都没做的情况下全部通过 —— 闸门就失去了意义。
 
-`runs/`、`queue/`、`trackers.config.json` 均不入库，属于本地产物，可整体删除。仓库里的旧样例 `runs/order-center` 是 v1.0.1 时代产物，不随 v1.1.0 发布；用 v1.1.0 校验旧 run 会缺 00a 分诊、01 假设「级别」列与 07 机器记录，需要按新模板补齐后重新 `verify`。
+`runs/`、`queue/`、`trackers.config.json` 均不入库，属于本地产物，可整体删除。仓库里的旧样例 `runs/order-center` 是 v1.0.1 时代产物，不随 v1.1.x 发布；用 v1.1.x 校验旧 run 会缺 00a 分诊、01 假设「级别」列与 07 机器记录，需要按新模板补齐后重新 `verify`。
 
 ## 从 v1.0.x 升级到 1.1.0
 
@@ -426,6 +426,14 @@ runs/order-center/
 - `watch` 的增量判重从 `updatedAt` 水位线改为内容指纹账本，新增 `judge/pause/resume/ledger/approve/due/notify/init-config` 子命令与 `brownfield` 人工审批；旧 `runs/.tracker-state.json` 会在首次运行时迁移为快照（`fp: "legacy"`），不写评判账本，旧任务重新进入待评判；
 - 新增 `bin/probe.mjs`（`backend-probe`）与 `pipeline verify`（`backend-verify` 仍是完整性校验）；
 - 优化项逐条落地情况见 [docs/optimization-from-tapd-workflow.md](docs/optimization-from-tapd-workflow.md)。
+
+## 1.1.1 变更
+
+- 修 `g06-code` 误判：源码里的错误码 `TODO_NOT_FOUND` 曾被当成占位标记 `TODO`。占位检查现在按标识符边界判断（`TODO_NOT_FOUND` 放行，注释里的 `TODO:` 仍然拦截）。
+- 修 `g07-test` 验收编号覆盖：原先只扫 `07-测试/` 的文件名，导致测试清单里写的每个 `AC-xx` 都被报「未覆盖」；现在改为扫测试文件正文。
+- 重写 `skill/SKILL.md` 为可直接执行的全自动手册：仓库定位、工具链前置（`BP_MAVEN`）、逐阶段循环与「闸门不过就修产物」的纪律、每道闸门的硬要求、常见失败对策、禁止事项。复制 `skill/` 到 `$DSH_HOME/skills/backend-requirement-to-code/` 即可装成 DSH 技能。
+- 新增 `examples/requirements/todo-service.md`：用它端到端验证整条流水线 —— 10/10 闸门通过，`mvn -q test` 退出码 0，9 个用例全过。
+- 测试：169 个用例全部通过。
 
 ## 目录结构
 
@@ -462,7 +470,7 @@ backend-pipeline/
 ├── dist/                      # 分发包（zip / tgz / SHA256SUMS）
 ├── INSTALL.md                 # 接手方安装与使用说明
 ├── MANIFEST.json              # 逐文件 sha256 清单
-├── package.json               # 版本 1.1.0、bin 入口、license: MIT
+├── package.json               # 版本 1.1.1、bin 入口、license: MIT
 ├── LICENSE                    # MIT 许可证
 ├── queue/<tracker>/<slug>/    # 平台需求入队后的任务目录（本地）
 └── runs/<slug>/               # 每次执行的产物（本地，可整体删除）
@@ -474,7 +482,7 @@ backend-pipeline/
 
 ```bash
 node bin/verify-package.mjs     # 校验包完整（sha256 比对）
-node --test tests/              # 166 个用例自检
+node --test tests/              # 169 个用例自检
 node bin/pipeline.mjs init <run> --req <需求文件>
 ```
 

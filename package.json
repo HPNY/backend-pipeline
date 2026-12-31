@@ -1,6 +1,6 @@
 {
   "name": "backend-pipeline",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "把后端需求转成可编译可测试的后端工程：先分诊再开发的 10 阶段 10 闸门 agent 流水线，含 Swagger 取证探针、真实构建测试复跑，以及 Jira/GitHub/GitLab/Linear/TAPD/禅道/飞书项目/Notion 需求平台值守接入。",
   "type": "module",
   "engines": {

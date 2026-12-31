@@ -1,7 +1,7 @@
 {
   "name": "backend-pipeline",
-  "version": "1.1.0",
-  "generatedAt": "2026-12-23T08:08:23.603Z",
+  "version": "1.1.1",
+  "generatedAt": "2026-12-31T07:43:54.538Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -16,7 +16,7 @@
     {
       "path": "INSTALL.md",
       "bytes": 10953,
-      "sha256": "7827f77be653cf2ca65018819e518d8051e950b3af2716faf7c55ffb54e6b86d"
+      "sha256": "fbd53171df4f7cc3b9abb91aeb249a459ef9b68a5bc49c74a6f767158054d248"
     },
     {
       "path": "LICENSE",
@@ -25,13 +25,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 39150,
-      "sha256": "eac9bd82aff7c2aacd346a6a56ce595c4e952777cadd27e5b1b0b81b3391e18b"
+      "bytes": 40197,
+      "sha256": "222410006d221ae3cd97c557e3835918018a07c1a18ddb4cf94fc92a2c7c6eca"
     },
     {
       "path": "README.zh-CN.md",
-      "bytes": 34327,
-      "sha256": "168cfd71a2f1985ec24f6d1872faffd7441028d10d7633b9de4b6ccf7ef608fd"
+      "bytes": 35277,
+      "sha256": "ac859807aa7e9556f6887c8ac66876554e6c9f2bfa5b4e1b9f29f11ac8605cf0"
     },
     {
       "path": "bin/build-package.mjs",
@@ -55,8 +55,8 @@
     },
     {
       "path": "bin/lib/validate.mjs",
-      "bytes": 28377,
-      "sha256": "043f1665770f87832527483db73253ddddd705475c06c0311f55bada121590ac"
+      "bytes": 28586,
+      "sha256": "418a8d21329987d0fbeaca2139b5ed0a005fbd0a652eb6873a8b956a369f0c40"
     },
     {
       "path": "bin/lib/verify.mjs",
@@ -94,6 +94,11 @@
       "sha256": "28e1f33d6468ad5b168da7113c1e73fcb520f4f7f5d1001aa9ac1f8c94e3b543"
     },
     {
+      "path": "examples/requirements/todo-service.md",
+      "bytes": 2500,
+      "sha256": "1c1d9499c23d597bcaea2e79ddab8e1deb747afae2183562abebef0547c42c6c"
+    },
+    {
       "path": "examples/tracker/fake-issues.json",
       "bytes": 1164,
       "sha256": "a2e1ba67e186dce5e12508a84684615a9a24196906ced31cacac14f934a51da4"
@@ -106,12 +111,12 @@
     {
       "path": "package.json",
       "bytes": 1107,
-      "sha256": "074621d72f129a5fe1b65f29ea52313cb435a5a18f5bb14bef44f60862a96960"
+      "sha256": "41f760a7c928118ee69b20ce1522610ca228e1444972f8594e7b3f232995c633"
     },
     {
       "path": "pipeline.json",
       "bytes": 9898,
-      "sha256": "99bf1739f0967e8a2a5a337cd53e995f70312fdfe3c6cde002a8145c869afbd5"
+      "sha256": "70962463867aa0e81151f8c01abf400c6416a26f97840e6283812a77ac16c1da"
     },
     {
       "path": "prompts/00-分诊.md",
@@ -160,8 +165,8 @@
     },
     {
       "path": "skill/SKILL.md",
-      "bytes": 16139,
-      "sha256": "3f32df209524e224f73c9e363df8802c8f21f808e06456544ec736f9b64843b1"
+      "bytes": 13509,
+      "sha256": "17403dd06b1886ce0b44d22c5ddf75d2ea7e058fd0af1bd0864947744903b347"
     },
     {
       "path": "stacks/nest-ts.md",
@@ -270,8 +275,8 @@
     },
     {
       "path": "tests/pipeline.test.mjs",
-      "bytes": 22348,
-      "sha256": "21e1b2065ea92297657b7a05539aeffbe953a96d7e3cbf2ebcebeaeaac3a3c45"
+      "bytes": 23969,
+      "sha256": "a42b00a0115f2cfd5fcfd733a94a2c7a41a89fad0a416aa573711196b7ea09ef"
     },
     {
       "path": "tests/probe.test.mjs",

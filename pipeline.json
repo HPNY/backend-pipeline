@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.1.1",
   "name": "backend-requirement-to-code",
   "description": "后端需求 → 可运行后端工程。先分诊再开发：00a 判定能否自动执行，只有 auto 才进入 01–08 澄清/设计/实现/验证；每阶段一个产物 + 一道校验闸门，闸门不过不许进下一阶段。",
   "conventions": {

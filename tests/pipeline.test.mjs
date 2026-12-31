@@ -409,6 +409,17 @@ test("g06 拦截：清单里的文件没有落地", () => {
   assert.match(r.errors.join("；"), /未落地/);
 });
 
+test("g06 通过：错误码里的 TODO_NOT_FOUND 不算占位标记", () => {
+  const files = {
+    "05-实现计划.md": fixture("05-mini.md"),
+    "06-代码/src/A.java": java("A", 7),
+    "06-代码/src/B.java": java("B", 7) + 'String code = "TODO_NOT_FOUND";\n',
+    "06-代码/src/C.java": java("C", 7)
+  };
+  const r = gate("g06-code", "06", files);
+  assert.equal(r.ok, true, r.errors.join("；"));
+});
+
 test("g06 拦截：代码里残留 TODO 占位", () => {
   const files = {
     "05-实现计划.md": fixture("05-mini.md"),
@@ -481,6 +492,30 @@ test("g07 通过：用例数量足够且验证记录显示退出码 0", () => {
   };
   const r = gate("g07-test", "07", files);
   assert.equal(r.ok, true, r.errors.join("；"));
+});
+
+test("g07 通过：验收编号写在测试文件正文里也计入覆盖", () => {
+  const files = {
+    "01-需求澄清.md": "# 验收标准\n\n- [ ] AC-01 假设空列表 当创建 则返回 201\n- [ ] AC-02 假设空标题 当创建 则返回 400\n",
+    "07-测试/OrderTest.java": junit + "\n// 覆盖 AC-01、AC-02\n",
+    "07-验证记录.exec.json": execOk,
+    "07-验证记录.md": "# 验证记录\n\n执行 mvn -q test，退出码：0，Tests run: 3, Failures: 0。\n"
+  };
+  const r = gate("g07-test", "07", files);
+  assert.equal(r.ok, true, r.errors.join("；"));
+  assert.equal(r.warnings.length, 0, r.warnings.join("；"));
+});
+
+test("g07 提示：验收编号未出现在测试正文里", () => {
+  const files = {
+    "01-需求澄清.md": "# 验收标准\n\n- [ ] AC-01 假设空列表 当创建 则返回 201\n",
+    "07-测试/OrderTest.java": junit,
+    "07-验证记录.exec.json": execOk,
+    "07-验证记录.md": "# 验证记录\n\n执行 mvn -q test，退出码：0，Tests run: 3, Failures: 0。\n"
+  };
+  const r = gate("g07-test", "07", files);
+  assert.equal(r.ok, true, r.errors.join("；"));
+  assert.match(r.warnings.join("；"), /验收编号未在测试中出现/);
 });
 
 test("g07 拦截：验证记录里出现非零退出码", () => {

@@ -2,7 +2,7 @@
 
 # backend-pipeline — From backend requirements to a working backend project
 
-An automated agent pipeline that turns "requirements received by a backend team" into "a backend project that compiles and passes its tests". Current version: **1.1.0**.
+An automated agent pipeline that turns "requirements received by a backend team" into "a backend project that compiles and passes its tests". Current version: **1.1.1**.
 
 > Repository: <https://github.com/HPNY/backend-pipeline> · Packages: [Releases](https://github.com/HPNY/backend-pipeline/releases)
 
@@ -324,7 +324,7 @@ Stage 06 produces a directory (`06-代码/`), while stage 07 has both a director
 ```bash
 cd backend-pipeline
 node --test tests/
-# 166 tests / 166 pass / 0 fail (zero third-party dependencies, about 10 s)
+# 169 tests / 169 pass / 0 fail (zero third-party dependencies, about 10 s)
 ```
 
 Coverage: markdown parsing and endpoint extraction; positive and negative cases for all ten gates g00–g08; the `triage` gate and `watch judge` accounting; the `probe` (Swagger 2 / OpenAPI 3, filters, cache fallback, timeout retries, CLI); real `verify` execution (success / stop on failure / timeout / output truncation / project discovery / CLI triage hard gate); `report` six-section parsing and revisions; the full `watch` platform loop (ledger, pause/resume, post-back validation, approval, due dates, notifications, config initialisation); the trackers layer (contract / config / registry / fake round-trip). Fixtures live in `tests/fixtures/`.
@@ -414,7 +414,7 @@ runs/order-center/
 
 Keeping `.templates/` separate is deliberate: templates only show "what it should look like" and are not artifacts. Early versions wrote templates straight into the artifact paths, so gates 01–05 all passed while the agent had done nothing — the gates lost their meaning.
 
-`runs/`, `queue/` and `trackers.config.json` are not committed; they are local artifacts and can be deleted as a whole. The old sample `runs/order-center` in the repository is a v1.0.1-era artifact and is not part of the v1.1.0 release; validating it with v1.1.0 will report missing 00a triage, the missing 「级别」 column in the 01 assumptions table, and the missing 07 machine record. Fill them in using the new templates and run `verify` again.
+`runs/`, `queue/` and `trackers.config.json` are not committed; they are local artifacts and can be deleted as a whole. The old sample `runs/order-center` in the repository is a v1.0.1-era artifact and is not part of any v1.1.x release; validating it with v1.1.x will report missing 00a triage, the missing 「级别」 column in the 01 assumptions table, and the missing 07 machine record. Fill them in using the new templates and run `verify` again.
 
 ## Upgrading from v1.0.x to 1.1.0
 
@@ -425,6 +425,14 @@ Keeping `.templates/` separate is deliberate: templates only show "what it shoul
 - `watch` incremental deduplication moved from an `updatedAt` watermark to a content-fingerprint ledger; new subcommands `judge/pause/resume/ledger/approve/due/notify/init-config` and `brownfield` human approval; the old `runs/.tracker-state.json` is migrated on first run to snapshots (`fp: "legacy"`), no judgment is written, and old tasks re-enter awaiting judgment;
 - New `bin/probe.mjs` (`backend-probe`) and `pipeline verify` (`backend-verify` remains the integrity check);
 - Item-by-item status of the optimisations: [docs/optimization-from-tapd-workflow.md](docs/optimization-from-tapd-workflow.md) (Chinese).
+
+## What changed in 1.1.1
+
+- Fixed a `g06-code` false positive: source code containing an error code such as `TODO_NOT_FOUND` was reported as a placeholder. The placeholder check now respects identifier boundaries, so `TODO_NOT_FOUND` passes while a `TODO:` comment still fails.
+- Fixed `g07-test` acceptance-id coverage: it scanned only file names under `07-测试/`, so every `AC-xx` written in a test inventory was reported as uncovered. It now scans test file contents.
+- Rewrote `skill/SKILL.md` into a runnable, fully automated runbook: repository discovery, toolchain prerequisites (`BP_MAVEN`), the stage-by-stage loop with a gate-retry discipline, the exact hard requirements of every gate, common failures, and forbidden shortcuts. Copy `skill/` to `$DSH_HOME/skills/backend-requirement-to-code/` to install it as a DSH skill.
+- Added `examples/requirements/todo-service.md`, the minimal requirement used to prove the whole pipeline end to end: 10/10 gates pass, `mvn -q test` exits 0 with 9 tests.
+- Test suite: 169 cases, all passing.
 
 ## Repository layout
 
@@ -463,7 +471,7 @@ backend-pipeline/
 ├── README.zh-CN.md            # Chinese version
 ├── INSTALL.md                 # installation and usage guide for recipients
 ├── MANIFEST.json              # per-file sha256 manifest
-├── package.json               # version 1.1.0, bin entries, license: MIT
+├── package.json               # version 1.1.1, bin entries, license: MIT
 ├── LICENSE                    # MIT license
 ├── queue/<tracker>/<slug>/    # task directory after a platform requirement is enqueued (local)
 └── runs/<slug>/               # artifacts of each execution (local, safe to delete as a whole)
@@ -475,7 +483,7 @@ Copy the whole package (`dist/` contains a zip and a tgz). The receiving agent s
 
 ```bash
 node bin/verify-package.mjs     # verify package integrity (sha256 comparison)
-node --test tests/              # self-check with 166 test cases
+node --test tests/              # self-check with 169 test cases
 node bin/pipeline.mjs init <run> --req <requirement-file>
 ```
 
